@@ -71,7 +71,9 @@ function AuthPage() {
           <span className="flex size-9 items-center justify-center rounded-lg bg-accent text-accent-foreground">
             <Bus className="size-5" />
           </span>
-          <span className="font-signage text-xl">NextStop SC</span>
+          <span className="font-signage text-xl">
+            NextStop <span className="ml-1 text-primary">SC</span>
+          </span>
         </Link>
 
         {sent ? (

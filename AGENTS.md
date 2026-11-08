@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- Trip planning calls Google Maps (Routes + Places New) only from `requireSupabaseAuth` server functions in `src/lib/transit.functions.ts`, through the connector gateway — keeps usage-billed calls behind sign-in and keys server-side.
+- Fare, ranking, grouping and polyline logic live as pure functions in `src/lib/trips.ts`; CATA local knowledge (nicknames, tips) lives in `src/lib/cata.ts` — both are unit-tested in `src/test/trip-rules.test.ts`, so change rules there, not in components.
+- The Google map is a lazy, client-only component (`src/components/TripMap.tsx`) loaded via `src/lib/google-maps-loader.ts` — Maps JS touches `window` and must stay out of SSR.
