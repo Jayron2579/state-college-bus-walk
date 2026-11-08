@@ -104,3 +104,17 @@ describe("trip tips", () => {
     expect(tips.some((t) => t.id === "fare")).toBe(false);
   });
 });
+
+describe("departure timing", () => {
+  it("a bus leaving soon beats the same trip leaving an hour later", () => {
+    const now = Date.parse("2026-11-09T15:00:00Z");
+    const ranked = rankTrips(
+      [
+        { ...base, id: "later", totalSeconds: 1500, startMs: now + 60 * 60000 },
+        { ...base, id: "soon", totalSeconds: 1500, startMs: now + 10 * 60000 },
+      ],
+      { mode: "depart", refMs: now },
+    );
+    expect(ranked[0]?.id).toBe("soon");
+  });
+});
