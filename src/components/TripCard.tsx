@@ -1,0 +1,225 @@
+import { useState } from "react";
+import { Bus, ChevronDown, Footprints, Repeat, Clock } from "lucide-react";
+import { formatMiles, formatMinutes, type BusSegment, type Trip } from "@/lib/trips";
+import { cn } from "@/lib/utils";
+
+function LineBadge({ seg, className }: { seg: BusSegment; className?: string }) {
+  return (
+    <span
+      className={cn("inline-flex min-w-9 items-center justify-center rounded-md px-1.5 py-0.5 font-mono text-xs font-bold", className)}
+      style={{ backgroundColor: seg.color, color: seg.textColor }}
+    >
+      {seg.lineShort}
+    </span>
+  );
+}
+
+/** One-line summary following the playbook: route, board at, get off at, walk. */
+function headline(trip: Trip) {
+  const buses = trip.segments.filter((s): s is BusSegment => s.type === "bus");
+  const first = buses[0];
+  const last = buses[buses.length - 1];
+  if (!first) return "Walk";
+  const names = buses.map((b) => b.lineName).join(" → ");
+  return `Take ${names} from ${first.fromStop} to ${last.toStop}`;
+}
+
+export function TripTimeline({ trip }: { trip: Trip }) {
+  const total = trip.segments.reduce((a, s) => a + s.seconds, 0) || 1;
+  return (
+    <div className="flex h-3 w-full gap-0.5 overflow-hidden rounded-full bg-muted" aria-hidden>
+      {trip.segments.map((s, i) => (
+        <div
+          key={i}
+          className={cn("h-full rounded-full", s.type === "walk" && "bg-walk-stripe")}
+          style={{
+            flexGrow: Math.max(s.seconds / total, 0.04),
+            ...(s.type === "bus" ? { backgroundColor: s.color } : {}),
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
+export function TripCard({
+  trip,
+  rank,
+  selected,
+  onSelect,
+}: {
+  trip: Trip;
+  rank: number;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  const [open, setOpen] = useState(rank === 0);
+  const tag = rank === 0 ? "Best bus option" : rank === 1 ? "Backup" : `Option ${rank + 1}`;
+
+  return (
+    <article
+      className={cn(
+        "animate-rise overflow-hidden rounded-2xl border bg-card shadow-[var(--shadow-card)] transition",
+        selected ? "border-primary ring-2 ring-primary/20" : "hover:border-primary/40",
+      )}
+      style={{ animationDelay: `${rank * 60}ms` }}
+    >
+      <button type="button" onClick={onSelect} className="block w-full p-4 text-left">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <span
+            className={cn(
+              "rounded-md px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider",
+              rank === 0 ? "bg-signage text-signage-foreground" : "bg-secondary text-secondary-foreground",
+            )}
+          >
+            {tag}
+          </span>
+          <span
+            className={cn(
+              "rounded-md px-2 py-0.5 text-xs font-bold",
+              trip.free ? "bg-free text-free-foreground" : "border border-border text-foreground",
+            )}
+          >
+            {trip.fareText}
+          </span>
+        </div>
+
+        <div className="flex items-end justify-between gap-3">
+          <div>
+            <div className="font-signage text-4xl leading-none tabular">{formatMinutes(trip.totalSeconds)}</div>
+            {trip.departText && (
+              <div className="mt-1 font-mono text-xs text-muted-foreground">
+                Bus leaves {trip.departText} · arrives {trip.arriveText} <span className="opacity-70">(scheduled)</span>
+              </div>
+            )}
+          </div>
+          <div className="flex flex-wrap justify-end gap-1">
+            {trip.segments
+              .filter((s): s is BusSegment => s.type === "bus")
+              .map((b, i) => (
+                <LineBadge key={i} seg={b} />
+              ))}
+          </div>
+        </div>
+
+        <p className="mt-3 text-sm font-medium leading-snug">{headline(trip)}</p>
+
+        <div className="mt-3">
+          <TripTimeline trip={trip} />
+        </div>
+
+        <div className="mt-3 grid grid-cols-3 gap-2 text-xs">
+          <div className="rounded-lg bg-walk-soft px-2 py-1.5 text-walk">
+            <div className="flex items-center gap-1 font-bold">
+              <Footprints className="size-3.5" /> Walking
+            </div>
+            <div className="mt-0.5 font-mono font-bold tabular">
+              {formatMinutes(trip.walkSeconds)} · {formatMiles(trip.walkMeters)}
+            </div>
+          </div>
+          <div className="rounded-lg bg-muted px-2 py-1.5">
+            <div className="flex items-center gap-1 font-bold text-muted-foreground">
+              <Bus className="size-3.5" /> On the bus
+            </div>
+            <div className="mt-0.5 font-mono font-bold tabular">{formatMinutes(trip.busSeconds)}</div>
+          </div>
+          <div className="rounded-lg bg-muted px-2 py-1.5">
+            <div className="flex items-center gap-1 font-bold text-muted-foreground">
+              {trip.transfers > 0 ? <Repeat className="size-3.5" /> : <Clock className="size-3.5" />}
+              {trip.transfers > 0 ? "Transfers" : "Waiting"}
+            </div>
+            <div className="mt-0.5 font-mono font-bold tabular">
+              {trip.transfers > 0 ? trip.transfers : formatMinutes(trip.waitSeconds)}
+            </div>
+          </div>
+        </div>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className="flex w-full items-center justify-between border-t px-4 py-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground hover:bg-muted"
+        aria-expanded={open}
+      >
+        Step by step
+        <ChevronDown className={cn("size-4 transition", open && "rotate-180")} />
+      </button>
+
+      {open && (
+        <ol className="space-y-0 px-4 pb-4">
+          {trip.segments.map((s, i) => {
+            const next = trip.segments[i + 1];
+            const isLast = i === trip.segments.length - 1;
+            if (s.type === "walk") {
+              const to = next?.type === "bus" ? next.fromStop : isLast ? "your destination" : "the next stop";
+              return (
+                <li key={i} className="relative flex gap-3 py-2">
+                  <div className="flex w-8 flex-col items-center">
+                    <span className="flex size-8 items-center justify-center rounded-full bg-walk text-walk-foreground">
+                      <Footprints className="size-4" />
+                    </span>
+                    {!isLast && <span className="mt-1 w-1 flex-1 rounded-full bg-walk-stripe" />}
+                  </div>
+                  <div className="flex-1 pt-1">
+                    <div className="text-sm font-semibold">
+                      Walk {formatMinutes(s.seconds)} <span className="text-walk">· {formatMiles(s.meters)}</span>
+                    </div>
+                    <div className="text-sm text-muted-foreground">to {to}</div>
+                    {s.instructions.length > 0 && (
+                      <details className="mt-1 text-xs text-muted-foreground">
+                        <summary className="cursor-pointer select-none">Walking directions</summary>
+                        <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                          {s.instructions.map((ins, j) => (
+                            <li key={j}>{ins}</li>
+                          ))}
+                        </ul>
+                      </details>
+                    )}
+                  </div>
+                </li>
+              );
+            }
+            return (
+              <li key={i} className="relative flex gap-3 py-2">
+                <div className="flex w-8 flex-col items-center">
+                  <span
+                    className="flex size-8 items-center justify-center rounded-full"
+                    style={{ backgroundColor: s.color, color: s.textColor }}
+                  >
+                    <Bus className="size-4" />
+                  </span>
+                  {!isLast && <span className="mt-1 w-1 flex-1 rounded-full" style={{ backgroundColor: s.color }} />}
+                </div>
+                <div className="flex-1 pt-1">
+                  <div className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+                    <LineBadge seg={s} /> {s.lineName}
+                    {s.headsign && <span className="font-normal text-muted-foreground">toward {s.headsign}</span>}
+                  </div>
+                  <div className="mt-1 text-sm">
+                    Board at <strong>{s.fromStop}</strong>
+                    {s.departText && <span className="font-mono text-muted-foreground"> · {s.departText}</span>}
+                  </div>
+                  <div className="text-sm">
+                    Get off at <strong>{s.toStop}</strong>
+                    {s.arriveText && <span className="font-mono text-muted-foreground"> · {s.arriveText}</span>}
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    {s.stopCount} {s.stopCount === 1 ? "stop" : "stops"} · {formatMinutes(s.seconds)} ride
+                    {s.lineUrl && (
+                      <>
+                        {" · "}
+                        <a href={s.lineUrl} target="_blank" rel="noreferrer" className="underline hover:text-primary">
+                          Route map
+                        </a>
+                      </>
+                    )}
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </article>
+  );
+}
