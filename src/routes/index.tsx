@@ -28,12 +28,12 @@ const TripMap = lazy(() => import("@/components/TripMap"));
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "NextStop State College — best CATA bus routes" },
+      { title: "Route Cause: The Bus Stop Buddy — best CATA bus routes" },
       {
         name: "description",
         content: "Bus-first trip finder for Penn State and State College: free Loops first, real CATA schedules, and every walk shown clearly.",
       },
-      { property: "og:title", content: "NextStop State College — best CATA bus routes" },
+      { property: "og:title", content: "Route Cause: The Bus Stop Buddy — best CATA bus routes" },
       {
         property: "og:description",
         content: "Bus-first trip finder for Penn State and State College: free Loops first, real CATA schedules, and every walk shown clearly.",
@@ -56,8 +56,13 @@ function Index() {
             <span className="flex size-9 items-center justify-center rounded-lg bg-accent text-accent-foreground">
               <Bus className="size-5" />
             </span>
-            <span className="font-signage text-xl tracking-wide">
-              NextStop <span className="text-accent">SC</span>
+            <span className="flex flex-col leading-none">
+              <span className="font-signage text-xl tracking-wide">
+                Route <span className="text-accent">Cause</span>
+              </span>
+              <span className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.18em] opacity-80">
+                The Bus Stop Buddy
+              </span>
             </span>
           </Link>
           {user && (

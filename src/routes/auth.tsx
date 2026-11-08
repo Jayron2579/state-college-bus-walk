@@ -13,9 +13,9 @@ import { useAuth } from "@/hooks/use-auth";
 export const Route = createFileRoute("/auth")({
   head: () => ({
     meta: [
-      { title: "Sign in · NextStop State College" },
+      { title: "Sign in · Route Cause: The Bus Stop Buddy" },
       { name: "description", content: "Sign in to plan CATA bus trips around State College and Penn State." },
-      { property: "og:title", content: "Sign in · NextStop State College" },
+      { property: "og:title", content: "Sign in · Route Cause: The Bus Stop Buddy" },
       { property: "og:description", content: "Sign in to plan CATA bus trips around State College and Penn State." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -71,8 +71,13 @@ function AuthPage() {
           <span className="flex size-9 items-center justify-center rounded-lg bg-accent text-accent-foreground">
             <Bus className="size-5" />
           </span>
-          <span className="font-signage text-xl">
-            NextStop <span className="ml-1 text-primary">SC</span>
+          <span className="flex flex-col leading-none">
+            <span className="font-signage text-xl">
+              Route <span className="text-primary">Cause</span>
+            </span>
+            <span className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+              The Bus Stop Buddy
+            </span>
           </span>
         </Link>
 
