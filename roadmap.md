@@ -9,7 +9,7 @@
 - [x] Tests for ranking + fare rules
 - [x] Rename app to "Route Cause: The Bus Stop Buddy"
 
-## Upgrade brief (uploaded) — waiting on user to confirm scope/order
+## Upgrade brief (uploaded) — paused: not enough credits left (user said skip if so). Saved places go in each user's account.
 - [ ] Smart route comparison (fastest, fastest bus, walk-only, fewest transfers, least walking, cheapest)
 - [ ] Walk-vs-bus recommendation messages + walking preferences that change ranking
 - [ ] Smarter departure planning (leave-by, buffer, late warning, journey timeline, reminders)
