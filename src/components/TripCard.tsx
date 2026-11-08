@@ -14,6 +14,8 @@ function LineBadge({ seg, className }: { seg: BusSegment; className?: string }) 
   );
 }
 
+const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+
 /** One-line summary following the playbook: route, board at, get off at, walk. */
 function headline(trip: Trip) {
   const buses = trip.segments.filter((s): s is BusSegment => s.type === "bus");
@@ -87,10 +89,17 @@ export function TripCard({
         <div className="flex items-end justify-between gap-3">
           <div>
             <div className="font-signage text-4xl leading-none tabular">{formatMinutes(trip.totalSeconds)}</div>
-            {trip.departText && (
+            {trip.startMs != null && trip.endMs != null ? (
               <div className="mt-1 font-mono text-xs text-muted-foreground">
-                Bus leaves {trip.departText} · arrives {trip.arriveText} <span className="opacity-70">(scheduled)</span>
+                Leave by <strong className="text-foreground">{clock(trip.startMs)}</strong> · arrive {clock(trip.endMs)}{" "}
+                <span className="opacity-70">(scheduled)</span>
               </div>
+            ) : (
+              trip.departText && (
+                <div className="mt-1 font-mono text-xs text-muted-foreground">
+                  Bus leaves {trip.departText} <span className="opacity-70">(scheduled)</span>
+                </div>
+              )
             )}
           </div>
           <div className="flex flex-wrap justify-end gap-1">
@@ -103,6 +112,12 @@ export function TripCard({
         </div>
 
         <p className="mt-3 text-sm font-medium leading-snug">{headline(trip)}</p>
+
+        {trip.laterDepartures.length > 0 && (
+          <p className="mt-1 font-mono text-xs text-muted-foreground">
+            Later buses: {trip.laterDepartures.join(", ")}
+          </p>
+        )}
 
         <div className="mt-3">
           <TripTimeline trip={trip} />

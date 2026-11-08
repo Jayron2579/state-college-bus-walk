@@ -207,6 +207,8 @@ export type RawRoute = {
 const toLatLng = (l?: { latLng?: { latitude: number; longitude: number } }): LatLng | undefined =>
   l?.latLng ? { lat: l.latLng.latitude, lng: l.latLng.longitude } : undefined;
 
+const shortName = (s: string) => (s.length <= 3 ? s.toUpperCase() : s);
+
 export function normalizeRoute(route: RawRoute, id: string): Trip {
   const steps = (route.legs ?? []).flatMap((l) => l.steps ?? []);
   const segments: Segment[] = [];
@@ -223,7 +225,7 @@ export function normalizeRoute(route: RawRoute, id: string): Trip {
         seconds,
         meters,
         polyline: poly ? [poly] : [],
-        lineShort: line.nameShort ?? line.name ?? "Bus",
+        lineShort: shortName(line.nameShort ?? line.name ?? "Bus"),
         lineName: line.name ?? line.nameShort ?? "Bus",
         color: line.color ?? "#1d3c78",
         textColor: line.textColor ?? "#ffffff",
