@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
   dedupeTrips,
+  groupByRoute,
   normalizeRoute,
   parseDuration,
   rankTrips,
@@ -143,9 +144,15 @@ export const planTrip = createServerFn({ method: "POST" })
       ...((lessWalking as { routes?: RawRoute[] }).routes ?? []),
       ...((fewerTransfers as { routes?: RawRoute[] }).routes ?? []),
     ];
-    const trips = rankTrips(
+    const ref = {
+      mode: data.timing === "arrive" ? ("arrive" as const) : ("depart" as const),
+      refMs: data.time ? Date.parse(data.time) : Date.now(),
+    };
+    const ranked = rankTrips(
       dedupeTrips(raw.map((r, i) => normalizeRoute(r, `t${i}`))).filter((t) => t.busRides > 0),
-    ).slice(0, 5);
+      ref,
+    );
+    const trips = groupByRoute(ranked).slice(0, 4);
 
     const w = (walk as { routes?: { duration?: string; distanceMeters?: number; polyline?: { encodedPolyline?: string } }[] })
       .routes?.[0];

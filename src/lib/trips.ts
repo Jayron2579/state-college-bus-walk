@@ -48,8 +48,17 @@ export type Trip = {
   fareText: string;
   departText?: string | undefined;
   arriveText?: string | undefined;
+  /** When you need to leave your starting point (ms since epoch), including the walk to the stop. */
+  startMs?: number | undefined;
+  /** When you reach the destination (ms since epoch), including the final walk. */
+  endMs?: number | undefined;
+  /** Later scheduled departures of the same bus route(s), e.g. ["11:06 AM", "12:00 PM"]. */
+  laterDepartures: string[];
   segments: Segment[];
 };
+
+/** The time the rider asked about: leave at refMs, or arrive by refMs. */
+export type TimeRef = { mode: "depart" | "arrive"; refMs: number };
 
 export type WalkOnly = { seconds: number; meters: number; polyline: string } | null;
 
@@ -84,8 +93,18 @@ export const RANKING = {
   paidFareMinutes: 10, // a $2.50 fare counts like 10 extra minutes, so free Loops/Link win close calls
 } as const;
 
-export function tripScore(t: Pick<Trip, "totalSeconds" | "walkSeconds" | "transfers" | "free">): number {
-  const minutes = t.totalSeconds / 60;
+type Rankable = Pick<Trip, "totalSeconds" | "walkSeconds" | "transfers" | "free" | "busRides"> &
+  Partial<Pick<Trip, "startMs" | "endMs">>;
+
+/** Time spent waiting before you can leave (depart mode) or arriving too early (arrive mode). */
+export function idleSeconds(t: Partial<Pick<Trip, "startMs" | "endMs">>, ref?: TimeRef): number {
+  if (!ref) return 0;
+  if (ref.mode === "depart") return t.startMs != null ? Math.max(0, (t.startMs - ref.refMs) / 1000) : 0;
+  return t.endMs != null ? Math.max(0, (ref.refMs - t.endMs) / 1000) : 0;
+}
+
+export function tripScore(t: Rankable, ref?: TimeRef): number {
+  const minutes = (t.totalSeconds + idleSeconds(t, ref)) / 60;
   const walk = t.walkSeconds / 60;
   return (
     minutes +
@@ -96,14 +115,42 @@ export function tripScore(t: Pick<Trip, "totalSeconds" | "walkSeconds" | "transf
 }
 
 /** Bus-first ordering: any trip with a bus ride comes before trips without one; then by score. */
-export function rankTrips<T extends Pick<Trip, "totalSeconds" | "walkSeconds" | "transfers" | "free" | "busRides">>(
-  trips: T[],
-): T[] {
+export function rankTrips<T extends Rankable>(trips: T[], ref?: TimeRef): T[] {
   return [...trips].sort((a, b) => {
     const aBus = a.busRides > 0 ? 0 : 1;
     const bBus = b.busRides > 0 ? 0 : 1;
     if (aBus !== bBus) return aBus - bBus;
-    return tripScore(a) - tripScore(b);
+    return tripScore(a, ref) - tripScore(b, ref);
+  });
+}
+
+/** Same buses between the same stops, ignoring departure time. */
+export function routeKey(t: Trip): string {
+  return t.segments
+    .filter((s): s is BusSegment => s.type === "bus")
+    .map((b) => `${b.lineShort.toUpperCase()}:${b.fromStop}>${b.toStop}`)
+    .join("|");
+}
+
+/**
+ * Collapse the same route at different times into one card (the best-ranked one),
+ * listing up to 3 later scheduled departures. Input must already be ranked.
+ */
+export function groupByRoute(ranked: Trip[]): Trip[] {
+  const groups = new Map<string, Trip[]>();
+  for (const t of ranked) {
+    const k = routeKey(t);
+    const g = groups.get(k);
+    if (g) g.push(t);
+    else groups.set(k, [t]);
+  }
+  return [...groups.values()].map(([lead, ...rest]) => {
+    const leadStart = lead!.startMs ?? 0;
+    const later = rest
+      .filter((t) => (t.startMs ?? 0) > leadStart && t.departText)
+      .sort((a, b) => (a.startMs ?? 0) - (b.startMs ?? 0))
+      .map((t) => t.departText as string);
+    return { ...lead!, laterDepartures: [...new Set(later)].slice(0, 3) };
   });
 }
 
@@ -220,6 +267,16 @@ export function normalizeRoute(route: RawRoute, id: string): Trip {
   const totalSeconds = parseDuration(route.duration) || walkSeconds + busSeconds;
   const { free, fareText } = tripFare(buses);
 
+  const firstBusIdx = segments.findIndex((s) => s.type === "bus");
+  let lastBusIdx = -1;
+  segments.forEach((s, i) => {
+    if (s.type === "bus") lastBusIdx = i;
+  });
+  const walkBefore = segments.slice(0, Math.max(0, firstBusIdx)).reduce((a, s) => a + s.seconds, 0);
+  const walkAfter = lastBusIdx >= 0 ? segments.slice(lastBusIdx + 1).reduce((a, s) => a + s.seconds, 0) : 0;
+  const firstDep = buses[0]?.departTime ? Date.parse(buses[0].departTime) : NaN;
+  const lastArr = buses[buses.length - 1]?.arriveTime ? Date.parse(buses[buses.length - 1]!.arriveTime!) : NaN;
+
   return {
     id,
     totalSeconds,
@@ -234,6 +291,9 @@ export function normalizeRoute(route: RawRoute, id: string): Trip {
     fareText,
     departText: buses[0]?.departText,
     arriveText: buses[buses.length - 1]?.arriveText,
+    startMs: Number.isFinite(firstDep) ? firstDep - walkBefore * 1000 : undefined,
+    endMs: Number.isFinite(lastArr) ? lastArr + walkAfter * 1000 : undefined,
+    laterDepartures: [],
     segments,
   };
 }
