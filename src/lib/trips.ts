@@ -19,16 +19,16 @@ export type BusSegment = {
   lineName: string;
   color: string;
   textColor: string;
-  lineUrl?: string;
+  lineUrl?: string | undefined;
   headsign: string;
   fromStop: string;
   toStop: string;
-  fromLocation?: LatLng;
-  toLocation?: LatLng;
-  departText?: string;
-  arriveText?: string;
-  departTime?: string;
-  arriveTime?: string;
+  fromLocation?: LatLng | undefined;
+  toLocation?: LatLng | undefined;
+  departText?: string | undefined;
+  arriveText?: string | undefined;
+  departTime?: string | undefined;
+  arriveTime?: string | undefined;
   stopCount: number;
 };
 
@@ -46,8 +46,8 @@ export type Trip = {
   transfers: number;
   free: boolean;
   fareText: string;
-  departText?: string;
-  arriveText?: string;
+  departText?: string | undefined;
+  arriveText?: string | undefined;
   segments: Segment[];
 };
 
@@ -123,37 +123,37 @@ export function parseDuration(s: string | undefined): number {
 // ---------- Normalizing a Google Routes "TRANSIT" route ----------
 
 type RawStep = {
-  travelMode?: string;
-  distanceMeters?: number;
-  staticDuration?: string;
+  travelMode?: string | undefined;
+  distanceMeters?: number | undefined;
+  staticDuration?: string | undefined;
   polyline?: { encodedPolyline?: string };
   navigationInstruction?: { instructions?: string };
   transitDetails?: {
-    headsign?: string;
-    stopCount?: number;
+    headsign?: string | undefined;
+    stopCount?: number | undefined;
     stopDetails?: {
       departureStop?: { name?: string; location?: { latLng?: { latitude: number; longitude: number } } };
       arrivalStop?: { name?: string; location?: { latLng?: { latitude: number; longitude: number } } };
-      departureTime?: string;
-      arrivalTime?: string;
+      departureTime?: string | undefined;
+      arrivalTime?: string | undefined;
     };
     localizedValues?: {
       departureTime?: { time?: { text?: string } };
       arrivalTime?: { time?: { text?: string } };
     };
     transitLine?: {
-      name?: string;
-      nameShort?: string;
-      color?: string;
-      textColor?: string;
-      uri?: string;
+      name?: string | undefined;
+      nameShort?: string | undefined;
+      color?: string | undefined;
+      textColor?: string | undefined;
+      uri?: string | undefined;
     };
   };
 };
 
 export type RawRoute = {
-  duration?: string;
-  distanceMeters?: number;
+  duration?: string | undefined;
+  distanceMeters?: number | undefined;
   legs?: { steps?: RawStep[] }[];
 };
 

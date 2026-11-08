@@ -31,7 +31,7 @@ describe("bus-first ranking", () => {
       { ...base, id: "walk", busRides: 0, totalSeconds: 300 },
       { ...base, id: "bus", totalSeconds: 900 },
     ]);
-    expect(ranked[0].id).toBe("bus");
+    expect(ranked[0]?.id).toBe("bus");
   });
 
   it("a free Loop wins over a paid route that is only a few minutes faster", () => {
@@ -39,7 +39,7 @@ describe("bus-first ranking", () => {
       { ...base, id: "paid", free: false, totalSeconds: 10 * 60 },
       { ...base, id: "free", free: true, totalSeconds: 14 * 60 },
     ]);
-    expect(ranked[0].id).toBe("free");
+    expect(ranked[0]?.id).toBe("free");
   });
 
   it("less walking wins between otherwise equal trips", () => {
@@ -47,7 +47,7 @@ describe("bus-first ranking", () => {
       { ...base, id: "more-walk", totalSeconds: 900, walkSeconds: 600 },
       { ...base, id: "less-walk", totalSeconds: 900, walkSeconds: 120 },
     ]);
-    expect(ranked[0].id).toBe("less-walk");
+    expect(ranked[0]?.id).toBe("less-walk");
   });
 });
 

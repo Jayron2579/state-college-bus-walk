@@ -9,7 +9,7 @@ function cssVar(name: string, fallback: string) {
   return v || fallback;
 }
 
-export default function TripMap({ trip, walkOnly, showWalkOnly }: { trip?: Trip; walkOnly?: WalkOnly; showWalkOnly?: boolean }) {
+export default function TripMap({ trip, walkOnly, showWalkOnly }: { trip?: Trip | undefined; walkOnly?: WalkOnly | undefined; showWalkOnly?: boolean }) {
   const el = useRef<HTMLDivElement>(null);
   const mapRef = useRef<google.maps.Map | null>(null);
   const overlays = useRef<(google.maps.Polyline | google.maps.Marker)[]>([]);

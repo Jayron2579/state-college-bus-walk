@@ -19,7 +19,7 @@ function headline(trip: Trip) {
   const buses = trip.segments.filter((s): s is BusSegment => s.type === "bus");
   const first = buses[0];
   const last = buses[buses.length - 1];
-  if (!first) return "Walk";
+  if (!first || !last) return "Walk";
   const names = buses.map((b) => b.lineName).join(" → ");
   return `Take ${names} from ${first.fromStop} to ${last.toStop}`;
 }

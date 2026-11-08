@@ -38,7 +38,7 @@ export function matchNicknames(input: string) {
   return NICKNAMES.filter((n) => n.names.some((name) => name.startsWith(q)) || n.label.toLowerCase().includes(q)).slice(0, 3);
 }
 
-export type Tip = { id: string; tone: "info" | "warn" | "walk"; title: string; body: string; href?: string };
+export type Tip = { id: string; tone: "info" | "warn" | "walk"; title: string; body: string; href?: string | undefined };
 
 export const LINKS = {
   alerts: "https://catabus.com/rider-tools/riders/rider-alerts/",
@@ -49,7 +49,7 @@ export const LINKS = {
 
 /** Context tips for a planned trip, following the Student Trip Playbook. */
 export function tripTips(input: {
-  trip?: Pick<Trip, "transfers" | "free" | "busRides">;
+  trip?: Pick<Trip, "transfers" | "free" | "busRides"> | undefined;
   originLabel: string;
   destinationLabel: string;
   when: Date;
