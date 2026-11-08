@@ -1,0 +1,135 @@
+// Local knowledge from the CATA Quick Reference + Student Trip Playbook (Fall 2026).
+// Official catabus.com information overrides anything here.
+import type { Trip } from "./trips";
+
+export const STATE_COLLEGE_CENTER = { lat: 40.7982, lng: -77.8599 };
+
+/** Student nicknames → what to search for. */
+export const NICKNAMES: { names: string[]; query: string; label: string }[] = [
+  { names: ["hub", "the hub"], query: "HUB-Robeson Center, University Park, PA", label: "The HUB (HUB-Robeson Center)" },
+  { names: ["old main"], query: "Old Main, University Park, PA", label: "Old Main" },
+  { names: ["pattee", "paterno", "pattee library", "paterno library"], query: "Pattee Library, University Park, PA", label: "Pattee / Paterno Library" },
+  { names: ["beaver stadium", "stadium"], query: "Beaver Stadium, University Park, PA", label: "Beaver Stadium" },
+  { names: ["bjc", "bryce jordan", "bryce jordan center"], query: "Bryce Jordan Center, University Park, PA", label: "BJC (Bryce Jordan Center)" },
+  { names: ["downtown", "downtown state college"], query: "S Allen St & E College Ave, State College, PA", label: "Downtown (College & Allen)" },
+  { names: ["toftrees"], query: "Toftrees, State College, PA", label: "Toftrees" },
+  { names: ["westgate"], query: "Westgate Building, University Park, PA", label: "Westgate Building" },
+  { names: ["mount nittany", "mt nittany", "hospital", "mount nittany medical center"], query: "Mount Nittany Medical Center, State College, PA", label: "Mount Nittany Medical Center" },
+  { names: ["nittany mall", "mall"], query: "Nittany Mall, State College, PA", label: "Nittany Mall" },
+  { names: ["east halls"], query: "East Halls, University Park, PA", label: "East Halls" },
+  { names: ["west halls"], query: "West Halls, University Park, PA", label: "West Halls" },
+  { names: ["north halls"], query: "North Halls, University Park, PA", label: "North Halls" },
+  { names: ["south halls"], query: "South Halls, University Park, PA", label: "South Halls" },
+  { names: ["pollock halls", "pollock"], query: "Pollock Halls, University Park, PA", label: "Pollock Halls" },
+];
+
+export const QUICK_PICKS = ["hub", "downtown", "bjc", "beaver stadium", "nittany mall", "mount nittany", "toftrees"];
+
+export function findNickname(input: string) {
+  const q = input.trim().toLowerCase();
+  if (!q) return undefined;
+  return NICKNAMES.find((n) => n.names.includes(q));
+}
+
+/** Nicknames whose names start with what the person typed (shown above map suggestions). */
+export function matchNicknames(input: string) {
+  const q = input.trim().toLowerCase();
+  if (q.length < 2) return [];
+  return NICKNAMES.filter((n) => n.names.some((name) => name.startsWith(q)) || n.label.toLowerCase().includes(q)).slice(0, 3);
+}
+
+export type Tip = { id: string; tone: "info" | "warn" | "walk"; title: string; body: string; href?: string | undefined };
+
+export const LINKS = {
+  alerts: "https://catabus.com/rider-tools/riders/rider-alerts/",
+  home: "https://catabus.com/",
+  gameDay: "https://catabus.com/",
+  tokenTransit: "https://tokentransit.com/",
+};
+
+/** Context tips for a planned trip, following the Student Trip Playbook. */
+export function tripTips(input: {
+  trip?: Pick<Trip, "transfers" | "free" | "busRides"> | undefined;
+  originLabel: string;
+  destinationLabel: string;
+  when: Date;
+}): Tip[] {
+  const { trip, when } = input;
+  const places = `${input.originLabel} ${input.destinationLabel}`.toLowerCase();
+  const tips: Tip[] = [];
+  const day = when.getDay();
+  const hour = when.getHours();
+  const minute = when.getMinutes();
+  const weekend = day === 0 || day === 6;
+
+  if (/airport|fullington|greyhound|megabus|pittsburgh|philadelphia|harrisburg/.test(places)) {
+    tips.push({
+      id: "out-of-scope",
+      tone: "warn",
+      title: "This is outside CATA's service",
+      body: "CATA doesn't cover the airport or intercity trips. Fullington Trailways serves State College, or use rideshare. The bus trip below can still get you to a pickup spot.",
+    });
+  }
+
+  if (trip && !trip.free) {
+    tips.push({
+      id: "fare",
+      tone: "info",
+      title: "$2.50 fare for this trip",
+      body:
+        trip.transfers > 0
+          ? "One fare covers the whole one-way trip — transfers are free within 1 hour (not for the return trip). Pay cash or use the Token Transit app. RIDEpass is only for faculty, staff and grad students."
+          : "Community routes cost $2.50 per one-way trip. Pay cash or use the Token Transit app (day passes too). RIDEpass is only for faculty, staff and grad students.",
+      href: LINKS.tokenTransit,
+    });
+  }
+
+  if (trip && trip.transfers > 0) {
+    tips.push({
+      id: "transfer",
+      tone: "warn",
+      title: "Leave 10 minutes early",
+      body: "This trip has a transfer. Give yourself a buffer, especially if you have a class, exam or pickup to make.",
+    });
+  }
+
+  if (!weekend && hour >= 8 && hour <= 17 && minute >= 40 && minute <= 59) {
+    tips.push({
+      id: "class-change",
+      tone: "info",
+      title: "Class change around :50",
+      body: "Loops get crowded near class changes. Allow a few extra minutes, or walk if it's close.",
+    });
+  }
+
+  if (hour >= 22 || hour < 6 || weekend) {
+    tips.push({
+      id: "late",
+      tone: "warn",
+      title: weekend && !(hour >= 22 || hour < 6) ? "Weekend schedules are lighter" : "Late night — check the last bus",
+      body: "Loop hours drop and some routes are part-time. If service has ended, Penn State's Ride Smart by Lyft credits (downtown → campus residence areas) or CATAGO! can help — check current terms.",
+      href: LINKS.alerts,
+    });
+  }
+
+  if (/stadium|bryce jordan|bjc/.test(places)) {
+    tips.push({
+      id: "events",
+      tone: "info",
+      title: "Game day or big event?",
+      body: "Regular routes can be rerouted or packed. Check CATA's Game Day / Event Shuttles page and Service Calendar first.",
+      href: LINKS.gameDay,
+    });
+  }
+
+  if (/mount nittany|mt\.? nittany|medical center/.test(places)) {
+    tips.push({
+      id: "hospital",
+      tone: "info",
+      title: "Hospital options",
+      body: "CATAGO! (on-demand, book in the CATAGO! app) has hospital service to Mount Nittany Medical Center. Penn State also has a Medical Center Lyft program for eligible students.",
+    });
+  }
+
+  return tips;
+}
