@@ -163,7 +163,7 @@ export const planTrip = createServerFn({ method: "POST" })
       ...(data.timing === "arrive" && data.time ? { arrivalTime: data.time } : {}),
     };
 
-    const [lessWalking, fewerTransfers, walk, county] = await Promise.all([
+    const [lessWalking, fewerTransfers, county, walk] = await Promise.all([
       status.holiday ? Promise.resolve({ routes: [] }) : gatewayFetch("/routes/directions/v2:computeRoutes", {
         fieldMask: TRANSIT_MASK,
         body: { ...base, transitPreferences: { allowedTravelModes: ["BUS"], routingPreference: "LESS_WALKING" } },
