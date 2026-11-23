@@ -19,8 +19,7 @@ import { Button } from "@/components/ui/button";
 import { PlaceInput } from "@/components/PlaceInput";
 import { TripCard } from "@/components/TripCard";
 import { planTrip, type PlaceRef, type PlanResult } from "@/lib/transit.functions";
-import { formatMiles, formatMinutes, walkingIsFaster } from "@/lib/trips";
-import { NICKNAMES, QUICK_PICKS, LINKS, tripTips } from "@/lib/cata";
+import { NICKNAMES, QUICK_PICKS, LINKS, tripTips, REDUCED_SERVICE_NOTICE } from "@/lib/cata";
 import { cn } from "@/lib/utils";
 
 const TripMap = lazy(() => import("@/components/TripMap"));
@@ -31,12 +30,12 @@ export const Route = createFileRoute("/")({
       { title: "Route Cause: The Bus Stop Buddy — best CATA bus routes" },
       {
         name: "description",
-        content: "Bus-first trip finder for Penn State and State College: free Loops first, real CATA schedules, and every walk shown clearly.",
+        content: "Compare scheduled CATA buses and walking around Penn State and State College, including waits, arrival times, fares and holiday service.",
       },
       { property: "og:title", content: "Route Cause: The Bus Stop Buddy — best CATA bus routes" },
       {
         property: "og:description",
-        content: "Bus-first trip finder for Penn State and State College: free Loops first, real CATA schedules, and every walk shown clearly.",
+        content: "Compare scheduled CATA buses and walking around Penn State and State College, including waits, arrival times, fares and holiday service.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -101,7 +100,7 @@ function Welcome() {
             <span className="text-accent">Know the walk.</span>
           </h1>
           <p className="mt-5 max-w-xl text-lg opacity-85">
-            The best bus route for every trip around town — free Loops first — with every minute of walking spelled out, not buried.
+            Compare buses and walking around town — with arrival times, fares, and every minute of walking spelled out, not buried.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Button asChild variant="accent" size="lg" className="h-12 px-6 text-base">
@@ -112,7 +111,7 @@ function Welcome() {
       </section>
       <section className="mx-auto grid max-w-7xl gap-4 px-4 py-10 md:grid-cols-3">
         {[
-          { icon: Bus, title: "Bus first", body: "We rank bus trips ahead of everything else, and favor the free Blue Loop, White Loop and Red Link." },
+          { icon: Bus, title: "Arrive sooner", body: "Compare door-to-door travel, including the wait for your first bus." },
           { icon: Footprints, title: "Walking, honestly", body: "Every trip shows walking time and distance up front — and we'll tell you when just walking is faster." },
           { icon: Radio, title: "Real CATA schedules", body: "Scheduled times from CATA, with quick links to Penn State Go for live bus locations." },
         ].map((f) => (
@@ -143,7 +142,6 @@ function Planner() {
   const [result, setResult] = useState<PlanResult | null>(null);
   const [searchedFor, setSearchedFor] = useState<{ o: string; d: string; when: Date } | null>(null);
   const [selected, setSelected] = useState(0);
-  const [showWalk, setShowWalk] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -161,13 +159,12 @@ function Planner() {
           origin,
           destination,
           timing,
-          time: timing === "now" || !timeValue ? undefined : when.toISOString(),
+          time: when.toISOString(),
         },
       });
       setResult(r);
       setSearchedFor({ o: origin.label, d: destination.label, when });
       setSelected(0);
-      setShowWalk(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong finding trips.");
     } finally {
@@ -175,9 +172,8 @@ function Planner() {
     }
   };
 
-  const best = result?.trips[0];
   const selectedTrip = result?.trips[selected];
-  const walkFaster = result ? walkingIsFaster(best, result.walkOnly) : false;
+  const showWalk = selectedTrip?.busRides === 0;
 
   const tips = useMemo(
     () =>
@@ -258,56 +254,19 @@ function Planner() {
 
         {result && (
           <section className="space-y-3" aria-live="polite">
-            {result.walkOnly && (
-              <button
-                type="button"
-                onClick={() => setShowWalk((s) => !s)}
-                className={cn(
-                  "flex w-full items-center gap-3 rounded-2xl border-2 p-3 text-left transition",
-                  walkFaster ? "border-walk bg-walk-soft" : "border-dashed border-border bg-card",
-                  showWalk && "ring-2 ring-walk/30",
-                )}
-              >
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-walk text-walk-foreground">
-                  <Footprints className="size-5" />
-                </span>
-                <div className="flex-1">
-                  <div className="text-sm font-bold">
-                    {walkFaster ? "Walking is faster for this trip" : "Or walk the whole way"}
-                  </div>
-                  <div className="font-mono text-sm text-walk">
-                    {formatMinutes(result.walkOnly.seconds)} · {formatMiles(result.walkOnly.meters)}
-                  </div>
-                </div>
-                <span className="text-xs font-semibold text-muted-foreground">{showWalk ? "Hide on map" : "Show on map"}</span>
-              </button>
-            )}
-
-            {result.trips.length === 0 ? (
+            {result.holiday && <div className="border-l-4 border-accent bg-accent/15 p-3 text-sm font-bold">No CATA bus service on {result.holiday}</div>}
+            {result.reducedService && <p className="border-l-4 border-accent bg-accent/15 p-3 text-sm">{REDUCED_SERVICE_NOTICE}</p>}
+            {result.outsideCata && <p className="border-l-4 border-accent bg-accent/15 p-3 text-sm"><strong>Outside CATA service</strong> · CATA fares do not apply to other carriers or destinations outside Centre County.</p>}
+            {result.emptyReason === "short-walk" && <p className="border-l-4 border-walk bg-walk-soft p-3 text-sm font-bold">Walking is the best way for this trip.</p>}
+            {result.emptyReason === "no-service" && (
               <div className="rounded-2xl border bg-card p-5 text-sm">
-                <p className="font-bold">No bus trips found for that time.</p>
-                <p className="mt-1 text-muted-foreground">
-                  The bus may not be running then (late night, weekends and breaks have fewer routes). Try another time, check{" "}
-                  <a className="underline" href={LINKS.alerts} target="_blank" rel="noreferrer">
-                    CATA rider alerts
-                  </a>
-                  , or consider CATAGO! or Penn State's Ride Smart by Lyft.
-                </p>
+                <p className="font-bold">No scheduled bus options returned for that time.</p>
+                <p className="mt-1 text-muted-foreground">Check <a className="underline" href={LINKS.alerts} target="_blank" rel="noreferrer">CATA rider alerts</a> or try another time. CATAGO! or Penn State’s Ride Smart by Lyft may be alternatives.</p>
               </div>
-            ) : (
-              result.trips.map((t, i) => (
-                <TripCard
-                  key={t.id}
-                  trip={t}
-                  rank={i}
-                  selected={!showWalk && selected === i}
-                  onSelect={() => {
-                    setSelected(i);
-                    setShowWalk(false);
-                  }}
-                />
-              ))
             )}
+            {result.trips.map((t, i) => (
+              <TripCard key={t.id} trip={t} rank={i} selected={selected === i} onSelect={() => setSelected(i)} />
+            ))}
 
             {tips.length > 0 && (
               <div className="space-y-2">
@@ -366,7 +325,7 @@ function LiveHelp() {
     <div className="rounded-2xl bg-signage p-4 text-sm text-signage-foreground">
       <div className="font-signage text-base">Where's my bus right now?</div>
       <p className="mt-1 opacity-80">
-        Times above are CATA's schedule, not live. For live arrivals:
+        Times above are scheduled, not live. For CATA live arrivals:
       </p>
       <ul className="mt-2 space-y-1.5">
         <li className="flex items-center gap-2">
@@ -393,15 +352,15 @@ function HowWeRank() {
       <h2 className="font-signage text-base">How trips are picked</h2>
       <ul className="mt-2 space-y-1.5 text-muted-foreground">
         <li>
-          <strong className="text-foreground">Bus first.</strong> Trips with a bus ride always come first, favoring less walking.
+          <strong className="text-foreground">Arrival first.</strong> Compare the whole trip, including waiting for the first bus.
         </li>
         <li>
-          <strong className="text-foreground">Free first.</strong> Blue Loop, White Loop and Red Link are free. Community routes are
+          <strong className="text-foreground">Fares shown.</strong> Blue Loop, White Loop and Red Link are free. Community routes are
           $2.50, with free transfers within an hour.
         </li>
         <li>
           <strong className="text-foreground">Walking stays visible.</strong> Every trip shows its walking minutes and distance, and the
-          full walk is always shown for comparison.
+          walk-only option goes first when it is within 3 minutes of the fastest bus. Walks over 2 hours are hidden.
         </li>
       </ul>
     </section>

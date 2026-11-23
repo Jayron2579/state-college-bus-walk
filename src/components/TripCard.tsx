@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Bus, ChevronDown, Footprints, Repeat, Clock } from "lucide-react";
 import { formatMiles, formatMinutes, type BusSegment, type Trip } from "@/lib/trips";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 
 function LineBadge({ seg, className }: { seg: BusSegment; className?: string }) {
   return (
@@ -14,14 +15,14 @@ function LineBadge({ seg, className }: { seg: BusSegment; className?: string }) 
   );
 }
 
-const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+const clock = (ms: number) => new Date(ms).toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 /** One-line summary following the playbook: route, board at, get off at, walk. */
 function headline(trip: Trip) {
   const buses = trip.segments.filter((s): s is BusSegment => s.type === "bus");
   const first = buses[0];
   const last = buses[buses.length - 1];
-  if (!first || !last) return "Walk";
+  if (!first || !last) return "Walk to your destination";
   const names = buses.map((b) => b.lineName).join(" → ");
   return `Take ${names} from ${first.fromStop} to ${last.toStop}`;
 }
@@ -56,7 +57,6 @@ export function TripCard({
   onSelect: () => void;
 }) {
   const [open, setOpen] = useState(rank === 0);
-  const tag = rank === 0 ? "Best bus option" : rank === 1 ? "Backup" : `Option ${rank + 1}`;
 
   return (
     <article
@@ -66,16 +66,18 @@ export function TripCard({
       )}
       style={{ animationDelay: `${rank * 60}ms` }}
     >
-      <button type="button" onClick={onSelect} className="block w-full p-4 text-left">
-        <div className="mb-2 flex items-center justify-between gap-2">
-          <span
+      <Button variant="ghost" type="button" onClick={onSelect} className="block h-auto w-full whitespace-normal rounded-none p-4 text-left hover:bg-transparent">
+        <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
+          <div className="flex min-w-0 flex-1 flex-wrap gap-1">
+          {(trip.labels ?? []).map((label) => <span key={label}
             className={cn(
-              "rounded-md px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider",
-              rank === 0 ? "bg-signage text-signage-foreground" : "bg-secondary text-secondary-foreground",
+              "rounded-md px-2 py-0.5 text-[11px] font-bold uppercase",
+              label === "Recommended" ? "bg-signage text-signage-foreground" : "bg-secondary text-secondary-foreground",
             )}
           >
-            {tag}
-          </span>
+            {label}
+          </span>)}
+          </div>
           <span
             className={cn(
               "rounded-md px-2 py-0.5 text-xs font-bold",
@@ -86,20 +88,19 @@ export function TripCard({
           </span>
         </div>
 
-        <div className="flex items-end justify-between gap-3">
-          <div>
-            <div className="font-signage text-4xl leading-none tabular">{formatMinutes(trip.totalSeconds)}</div>
+        {trip.outsideCata && <p className="mb-2 text-sm font-bold text-accent-foreground">Outside CATA service</p>}
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="min-w-0">
+            <div className="font-signage text-3xl leading-none tabular">{formatMinutes(trip.totalSeconds)}</div>
             {trip.startMs != null && trip.endMs != null ? (
               <div className="mt-1 font-mono text-xs text-muted-foreground">
-                Leave by <strong className="text-foreground">{clock(trip.startMs)}</strong> · arrive {clock(trip.endMs)}{" "}
-                <span className="opacity-70">(scheduled)</span>
+                <div>Depart <strong className="text-foreground">{clock(trip.startMs)}</strong></div>
+                <div>Arrive <strong className="text-foreground">{clock(trip.endMs)}</strong> (scheduled · Eastern)</div>
               </div>
             ) : (
-              trip.departText && (
                 <div className="mt-1 font-mono text-xs text-muted-foreground">
-                  Bus leaves {trip.departText} <span className="opacity-70">(scheduled)</span>
+                  Depart {trip.departText ?? "unavailable"} · arrive {trip.arriveText ?? "unavailable"} (scheduled)
                 </div>
-              )
             )}
           </div>
           <div className="flex flex-wrap justify-end gap-1">
@@ -123,7 +124,7 @@ export function TripCard({
           <TripTimeline trip={trip} />
         </div>
 
-        <div className="mt-3 grid grid-cols-3 gap-2 text-xs">
+        <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
           <div className="rounded-lg bg-walk-soft px-2 py-1.5 text-walk">
             <div className="flex items-center gap-1 font-bold">
               <Footprints className="size-3.5" /> Walking
@@ -140,25 +141,28 @@ export function TripCard({
           </div>
           <div className="rounded-lg bg-muted px-2 py-1.5">
             <div className="flex items-center gap-1 font-bold text-muted-foreground">
-              {trip.transfers > 0 ? <Repeat className="size-3.5" /> : <Clock className="size-3.5" />}
-              {trip.transfers > 0 ? "Transfers" : "Waiting"}
+              <Repeat className="size-3.5" /> Transfers
             </div>
             <div className="mt-0.5 font-mono font-bold tabular">
-              {trip.transfers > 0 ? trip.transfers : formatMinutes(trip.waitSeconds)}
+              {trip.transfers}
             </div>
           </div>
+          <div className="rounded-lg bg-muted px-2 py-1.5">
+            <div className="flex items-center gap-1 font-bold text-muted-foreground"><Clock className="size-3.5" /> Waiting</div>
+            <div className="mt-0.5 font-mono font-bold tabular">{trip.waitSeconds > 0 ? formatMinutes(trip.waitSeconds) : "0 min"}</div>
+          </div>
         </div>
-      </button>
+      </Button>
 
-      <button
+      <Button variant="ghost"
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center justify-between border-t px-4 py-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground hover:bg-muted"
+        className="flex h-auto w-full items-center justify-between rounded-none border-t px-4 py-2 text-xs font-semibold uppercase text-muted-foreground hover:bg-muted"
         aria-expanded={open}
       >
         Step by step
         <ChevronDown className={cn("size-4 transition", open && "rotate-180")} />
-      </button>
+      </Button>
 
       {open && (
         <ol className="space-y-0 px-4 pb-4">

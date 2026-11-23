@@ -33,4 +33,7 @@ use the editor.
 
 - Trip planning calls Google Maps (Routes + Places New) only from `requireSupabaseAuth` server functions in `src/lib/transit.functions.ts`, through the connector gateway — keeps usage-billed calls behind sign-in and keys server-side.
 - Fare, ranking, grouping and polyline logic live as pure functions in `src/lib/trips.ts`; CATA local knowledge (nicknames, tips) lives in `src/lib/cata.ts` — both are unit-tested in `src/test/trip-rules.test.ts`, so change rules there, not in components.
+- Keep all dated service exceptions in `SERVICE_CALENDAR` in `src/lib/cata.ts`, evaluated in America/New_York — server and browser timezones must not change local service dates.
+- Return walking and bus options through the same comparison/card model; anchor departure-mode durations before labeling — display and ordering must use the same door-to-door timing.
+- Resolve destination county through authenticated connector lookups with a bounded expiring cache, and read transit agencies from Routes — carrier and county scope must govern fare eligibility.
 - The Google map is a lazy, client-only component (`src/components/TripMap.tsx`) loaded via `src/lib/google-maps-loader.ts` — Maps JS touches `window` and must stay out of SSR.

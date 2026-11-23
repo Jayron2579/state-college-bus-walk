@@ -1,8 +1,52 @@
 // Local knowledge from the CATA Quick Reference + Student Trip Playbook (Fall 2026).
 // Official catabus.com information overrides anything here.
 import type { Trip } from "./trips";
+import { isCataBus } from "./trips";
 
 export const STATE_COLLEGE_CENTER = { lat: 40.7982, lng: -77.8599 };
+
+/** Edit all holiday and break dates here; dates refer to America/New_York, inclusive. */
+export const SERVICE_CALENDAR = {
+  holidays: [
+    { date: "2026-11-26", name: "Thanksgiving Day" },
+    { date: "2026-12-25", name: "Christmas Day" },
+    { date: "2027-01-01", name: "New Year's Day" },
+  ],
+  reducedPeriods: [
+    { start: "2026-11-23", end: "2026-11-29" },
+    { start: "2026-12-22", end: "2027-01-10" },
+  ],
+  suspendedLines: ["WL", "RL", "HU", "NE", "RC", "VE", "WE"],
+} as const;
+
+export const REDUCED_SERVICE_NOTICE = "Reduced service this week: only the Blue Loop runs on campus; White Loop, Red Link and express routes (HU, NE, RC, VE, WE) are off.";
+
+export function serviceDate(when: Date): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(when);
+}
+
+export function serviceStatus(when: Date) {
+  const date = serviceDate(when);
+  return {
+    holiday: SERVICE_CALENDAR.holidays.find((h) => h.date === date)?.name ?? null,
+    reduced: SERVICE_CALENDAR.reducedPeriods.some((p) => date >= p.start && date <= p.end),
+  };
+}
+
+export function availableCataTrip(trip: Trip, when: Date): boolean {
+  const status = serviceStatus(when);
+  if (status.holiday) return false;
+  return trip.segments.every((s) => {
+    if (s.type !== "bus" || !isCataBus(s)) return true;
+    const rideStatus = s.departTime ? serviceStatus(new Date(s.departTime)) : status;
+    if (rideStatus.holiday) return false;
+    return !rideStatus.reduced || !((SERVICE_CALENDAR.suspendedLines as readonly string[]).includes(s.lineShort.toUpperCase()) || /white\s+loop|red\s+link/i.test(s.lineName));
+  });
+}
+
+export function localAutocompleteInput(input: string): string {
+  return /state college|university park|penn state|\bPA\b/i.test(input) ? input : `${input}, State College, PA`;
+}
 
 /** Student nicknames → what to search for. */
 export const NICKNAMES: { names: string[]; query: string; label: string }[] = [
@@ -49,7 +93,7 @@ export const LINKS = {
 
 /** Context tips for a planned trip, following the Student Trip Playbook. */
 export function tripTips(input: {
-  trip?: Pick<Trip, "transfers" | "free" | "busRides"> | undefined;
+  trip?: Pick<Trip, "transfers" | "free" | "busRides" | "outsideCata"> | undefined;
   originLabel: string;
   destinationLabel: string;
   when: Date;
@@ -71,7 +115,7 @@ export function tripTips(input: {
     });
   }
 
-  if (trip && !trip.free) {
+  if (trip && trip.busRides > 0 && !trip.free && !trip.outsideCata) {
     tips.push({
       id: "fare",
       tone: "info",

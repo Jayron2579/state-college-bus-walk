@@ -3,6 +3,12 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
   dedupeTrips,
+  anchorTrip,
+  compareOptions,
+  emptyTripReason,
+  markServiceArea,
+  outsideCentreCounty,
+  MAX_WALK_SECONDS,
   groupByRoute,
   normalizeRoute,
   parseDuration,
@@ -11,6 +17,7 @@ import {
   type Trip,
   type WalkOnly,
 } from "./trips";
+import { availableCataTrip, localAutocompleteInput, serviceStatus } from "./cata";
 
 const GATEWAY_URL = "https://connector-gateway.lovable.dev/google_maps";
 const CENTER = { latitude: 40.7982, longitude: -77.8599 };
@@ -18,6 +25,7 @@ const CENTER = { latitude: 40.7982, longitude: -77.8599 };
 const placeSchema = z.object({
   label: z.string().min(1).max(200),
   placeId: z.string().min(1).max(300).optional(),
+  sessionToken: z.string().uuid().optional(),
   address: z.string().min(1).max(300).optional(),
   location: z
     .object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) })
@@ -38,27 +46,29 @@ function credentials() {
   return { lovableKey, mapsKey };
 }
 
-async function gatewayFetch(path: string, init: { body: unknown; fieldMask: string }) {
+async function gatewayFetch(path: string, init: { body?: unknown; fieldMask?: string }) {
   const { lovableKey, mapsKey } = credentials();
   const res = await fetch(`${GATEWAY_URL}${path}`, {
-    method: "POST",
+    method: init.body === undefined ? "GET" : "POST",
     headers: {
       Authorization: `Bearer ${lovableKey}`,
       "X-Connection-Api-Key": mapsKey,
       "Content-Type": "application/json",
-      "X-Goog-FieldMask": init.fieldMask,
+      ...(init.fieldMask ? { "X-Goog-FieldMask": init.fieldMask } : {}),
     },
-    body: JSON.stringify(init.body),
+    ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
   });
   if (res.status === 403) {
     const text = await res.text();
     console.error(`Google Maps 403: ${text}`);
-    throw new Error("Google Maps denied this request (403). The map connection's key may be restricted.");
+    if (text.includes("API_KEY_HTTP_REFERRER_BLOCKED")) throw new Error('Google Maps server key is referrer-restricted. In Google Cloud Console, set the server key application restrictions to "None" or "IP addresses".');
+    if (text.includes("API_KEY_SERVICE_BLOCKED")) throw new Error("Google Maps server key does not allow this API. In Google Cloud Console, add the requested Maps API to the server key's allowed APIs.");
+    throw new Error(`Google Maps request denied [403]: ${text}`);
   }
   if (!res.ok) {
     const text = await res.text();
     console.error(`Gateway request failed [${res.status}]: ${text}`);
-    throw new Error(`Trip lookup failed [${res.status}]: ${text.slice(0, 300)}`);
+    throw new Error(`Trip lookup failed [${res.status}]: ${text}`);
   }
   return res.json();
 }
@@ -74,7 +84,7 @@ export const suggestPlaces = createServerFn({ method: "POST" })
     const json = (await gatewayFetch("/places/v1/places:autocomplete", {
       fieldMask: "suggestions.placePrediction.placeId,suggestions.placePrediction.text.text",
       body: {
-        input: data.input,
+        input: localAutocompleteInput(data.input),
         sessionToken: data.sessionToken,
         includedRegionCodes: ["us"],
         locationBias: { circle: { center: CENTER, radius: 20000 } },
@@ -101,7 +111,33 @@ export type PlanResult = {
   trips: Trip[];
   walkOnly: WalkOnly;
   searchedAt: string;
+  holiday: string | null;
+  reducedService: boolean;
+  outsideCata: boolean;
+  emptyReason: "holiday" | "outside" | "short-walk" | "no-service" | null;
 };
+
+// One bounded lookup per destination; avoid repeated billable county checks.
+const countyCache = new Map<string, { county: string | undefined; expires: number }>();
+async function destinationCounty(p: PlaceRef): Promise<string | undefined> {
+  const key = JSON.stringify(waypoint(p));
+  const cached = countyCache.get(key);
+  if (cached && cached.expires > Date.now() && !p.sessionToken) return cached.county;
+  let county: string | undefined;
+  if (p.placeId) {
+    const suffix = p.sessionToken ? `?sessionToken=${encodeURIComponent(p.sessionToken)}` : "";
+    const place = await gatewayFetch(`/places/v1/places/${encodeURIComponent(p.placeId)}${suffix}`, { fieldMask: "addressComponents" }) as { addressComponents?: { longText?: string; types?: string[] }[] };
+    county = place.addressComponents?.find((c) => c.types?.includes("administrative_area_level_2"))?.longText;
+  } else {
+    const query = p.location ? `latlng=${p.location.lat},${p.location.lng}` : `address=${encodeURIComponent(p.address ?? p.label)}`;
+    const json = await gatewayFetch(`/maps/api/geocode/json?${query}`, {}) as { status?: string; error_message?: string; results?: { address_components?: { long_name?: string; types?: string[] }[] }[] };
+    if (json.status && json.status !== "OK" && json.status !== "ZERO_RESULTS") throw new Error(`Location lookup failed: ${json.status}. ${json.error_message ?? ""}`);
+    county = json.results?.[0]?.address_components?.find((c) => c.types?.includes("administrative_area_level_2"))?.long_name;
+  }
+  if (countyCache.size >= 100) countyCache.clear();
+  countyCache.set(key, { county, expires: Date.now() + 60 * 60 * 1000 });
+  return county;
+}
 
 export const planTrip = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -116,24 +152,27 @@ export const planTrip = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ data }): Promise<PlanResult> => {
+    const requestedMs = data.time ? Date.parse(data.time) : Date.now();
+    const status = serviceStatus(new Date(requestedMs));
     const base = {
       origin: waypoint(data.origin),
       destination: waypoint(data.destination),
       travelMode: "TRANSIT",
       computeAlternativeRoutes: true,
-      ...(data.timing === "depart" && data.time ? { departureTime: data.time } : {}),
+      ...(data.timing !== "arrive" ? { departureTime: new Date(requestedMs).toISOString() } : {}),
       ...(data.timing === "arrive" && data.time ? { arrivalTime: data.time } : {}),
     };
 
-    const [lessWalking, fewerTransfers, walk] = await Promise.all([
-      gatewayFetch("/routes/directions/v2:computeRoutes", {
+    const [lessWalking, fewerTransfers, walk, county] = await Promise.all([
+      status.holiday ? Promise.resolve({ routes: [] }) : gatewayFetch("/routes/directions/v2:computeRoutes", {
         fieldMask: TRANSIT_MASK,
         body: { ...base, transitPreferences: { allowedTravelModes: ["BUS"], routingPreference: "LESS_WALKING" } },
       }),
-      gatewayFetch("/routes/directions/v2:computeRoutes", {
+      status.holiday ? Promise.resolve({ routes: [] }) : gatewayFetch("/routes/directions/v2:computeRoutes", {
         fieldMask: TRANSIT_MASK,
         body: { ...base, transitPreferences: { allowedTravelModes: ["BUS"], routingPreference: "FEWER_TRANSFERS" } },
-      }).catch(() => ({ routes: [] })),
+      }),
+      destinationCounty(data.destination),
       gatewayFetch("/routes/directions/v2:computeRoutes", {
         fieldMask: "routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline",
         body: { origin: base.origin, destination: base.destination, travelMode: "WALK" },
@@ -146,19 +185,24 @@ export const planTrip = createServerFn({ method: "POST" })
     ];
     const ref = {
       mode: data.timing === "arrive" ? ("arrive" as const) : ("depart" as const),
-      refMs: data.time ? Date.parse(data.time) : Date.now(),
+      refMs: requestedMs,
     };
     const ranked = rankTrips(
-      dedupeTrips(raw.map((r, i) => normalizeRoute(r, `t${i}`))).filter((t) => t.busRides > 0),
+      dedupeTrips(raw.map((r, i) => markServiceArea(normalizeRoute(r, `t${i}`), outsideCentreCounty(county))))
+        .filter((t) => t.busRides > 0 && availableCataTrip(t, new Date(requestedMs)))
+        .filter((t) => ref.mode !== "depart" || t.startMs == null || t.startMs >= requestedMs),
       ref,
     );
-    const trips = groupByRoute(ranked).slice(0, 4);
+    const buses = groupByRoute(ranked).map((t) => anchorTrip(t, ref));
 
     const w = (walk as { routes?: { duration?: string; distanceMeters?: number; polyline?: { encodedPolyline?: string } }[] })
       .routes?.[0];
-    const walkOnly: WalkOnly = w
+    const walkOnly: WalkOnly = w && parseDuration(w.duration) > 0 && parseDuration(w.duration) <= MAX_WALK_SECONDS
       ? { seconds: parseDuration(w.duration), meters: w.distanceMeters ?? 0, polyline: w.polyline?.encodedPolyline ?? "" }
       : null;
 
-    return { trips, walkOnly, searchedAt: new Date().toISOString() };
+    const outsideCata = outsideCentreCounty(county) || buses.some((t) => t.outsideCata);
+    const trips = compareOptions(buses, walkOnly, ref);
+    return { trips, walkOnly, searchedAt: new Date().toISOString(), holiday: status.holiday,
+      reducedService: status.reduced, outsideCata, emptyReason: emptyTripReason(buses, walkOnly, status.holiday, outsideCata) };
   });

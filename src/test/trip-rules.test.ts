@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { rankTrips, tripFare, walkingIsFaster, normalizeRoute, isFreeLine } from "@/lib/trips";
-import { tripTips } from "@/lib/cata";
+import { rankTrips, tripFare, walkingIsFaster, normalizeRoute, isFreeLine, anchorTrip, compareOptions, markServiceArea, outsideCentreCounty, emptyTripReason, type Trip } from "@/lib/trips";
+import { tripTips, availableCataTrip, serviceStatus, localAutocompleteInput } from "@/lib/cata";
 
 const base = { transfers: 0, walkSeconds: 0, busRides: 1, free: true };
 
@@ -25,21 +25,21 @@ describe("fares", () => {
   });
 });
 
-describe("bus-first ranking", () => {
-  it("a bus trip ranks above a faster trip with no bus", () => {
+describe("arrival-based ranking", () => {
+  it("a faster walk ranks above a bus", () => {
     const ranked = rankTrips([
       { ...base, id: "walk", busRides: 0, totalSeconds: 300 },
       { ...base, id: "bus", totalSeconds: 900 },
     ]);
-    expect(ranked[0]?.id).toBe("bus");
+    expect(ranked[0]?.id).toBe("walk");
   });
 
-  it("a free Loop wins over a paid route that is only a few minutes faster", () => {
+  it("a faster paid route wins over a free Loop", () => {
     const ranked = rankTrips([
       { ...base, id: "paid", free: false, totalSeconds: 10 * 60 },
       { ...base, id: "free", free: true, totalSeconds: 14 * 60 },
     ]);
-    expect(ranked[0]?.id).toBe("free");
+    expect(ranked[0]?.id).toBe("paid");
   });
 
   it("less walking wins between otherwise equal trips", () => {
@@ -48,6 +48,105 @@ describe("bus-first ranking", () => {
       { ...base, id: "less-walk", totalSeconds: 900, walkSeconds: 120 },
     ]);
     expect(ranked[0]?.id).toBe("less-walk");
+  });
+});
+
+const requested = Date.parse("2026-11-23T19:00:00Z"); // Mon 2 PM Eastern
+const ref = { mode: "depart" as const, refMs: requested };
+function option(id: string, minutes: number, startMinutes = 0, short = "BL"): Trip {
+  return normalizeRoute({ duration: `${minutes * 60}s`, legs: [{ steps: [{ travelMode: "TRANSIT", staticDuration: `${minutes * 60}s`, transitDetails: {
+    transitLine: { nameShort: short, name: short === "BL" ? "Blue Loop" : "Community route", agencies: [{ name: "Centre Area Transportation Authority" }] },
+    stopDetails: { departureTime: new Date(requested + startMinutes * 60000).toISOString(), arrivalTime: new Date(requested + (startMinutes + minutes) * 60000).toISOString() },
+  } }] }] }, id);
+}
+
+describe("tested comparison regressions", () => {
+  it("1: an 88-minute wait plus 13-minute journey headlines as 101 minutes", () => {
+    const trip = anchorTrip(option("late", 13, 88), ref);
+    expect(trip.totalSeconds).toBe(101 * 60);
+    expect(trip.waitSeconds).toBe(88 * 60);
+    expect(compareOptions([trip, anchorTrip(option("early", 25), ref)], null, ref)[0]?.id).toBe("early");
+  });
+  it("2: N arriving at 9:16 beats Blue Loop at 9:26 regardless of fare", () => {
+    const options = compareOptions([anchorTrip(option("BL", 26), ref), anchorTrip(option("N", 16, 0, "N"), ref)], null, ref);
+    expect(options[0]?.id).toBe("N");
+    expect(options[0]?.labels).toContain("Recommended");
+    expect(options[0]?.labels).toContain("Fastest overall");
+    expect(options[0]?.labels).toContain("Fastest bus");
+    expect(options[1]?.labels).toContain("Cheapest");
+  });
+  it("3: a 9-minute walk goes before a 10-minute Blue Loop", () => {
+    const options = compareOptions([anchorTrip(option("bus", 10), ref)], { seconds: 9 * 60, meters: 700, polyline: "" }, ref);
+    expect(options[0]?.id).toBe("walk");
+    expect(options[0]?.labels).toContain("Recommended");
+    expect(options[0]?.labels).toContain("Walk only");
+  });
+  it("3: walking is recommended at exactly 3 minutes slower, but not beyond", () => {
+    const bus = anchorTrip(option("bus", 10), ref);
+    expect(compareOptions([bus], { seconds: 13 * 60, meters: 1000, polyline: "" }, ref)[0]?.id).toBe("walk");
+    expect(compareOptions([bus], { seconds: 13 * 60 + 1, meters: 1000, polyline: "" }, ref)[0]?.id).toBe("bus");
+  });
+  it("4: walk options have request-anchored timing and complete journey metrics", () => {
+    const walk = compareOptions([], { seconds: 540, meters: 700, polyline: "" }, ref)[0];
+    expect(walk).toMatchObject({ totalSeconds: 540, startMs: requested, endMs: requested + 540000, walkSeconds: 540, walkMeters: 700, busSeconds: 0, transfers: 0, fareText: "Free" });
+  });
+  it("4: bus cards count initial and transfer waits once, alongside walking", () => {
+    const bus = { ...option("bus", 20, 10), walkSeconds: 120, busSeconds: 900, transfers: 1 };
+    expect(anchorTrip(bus, ref)).toMatchObject({ totalSeconds: 1800, waitSeconds: 780, walkSeconds: 120, busSeconds: 900, transfers: 1 });
+  });
+  it.each([
+    ["2026-11-26T17:27:00Z", "Thanksgiving Day"], ["2026-12-25T17:00:00Z", "Christmas Day"], ["2027-01-01T17:00:00Z", "New Year's Day"],
+  ])("5: %s has no CATA buses and retains walking", (date, holiday) => {
+    const when = new Date(date);
+    expect(serviceStatus(when).holiday).toBe(holiday);
+    expect(availableCataTrip(option("CC", 15, 0, "CC"), when)).toBe(false);
+    expect(compareOptions([], { seconds: 600, meters: 800, polyline: "" }, { mode: "depart", refMs: when.getTime() })[0]?.id).toBe("walk");
+  });
+  it.each(["2026-11-23", "2026-11-29", "2026-12-22", "2027-01-10"])("6: reduced period includes %s", (date) => {
+    expect(serviceStatus(new Date(`${date}T17:00:00Z`)).reduced).toBe(true);
+  });
+  it.each(["2026-11-22", "2026-11-30", "2026-12-21", "2027-01-11"])("6: regular service resumes outside periods on %s", (date) => {
+    expect(serviceStatus(new Date(`${date}T17:00:00Z`)).reduced).toBe(false);
+  });
+  it.each(["WL", "RL", "HU", "NE", "RC", "VE", "WE"])("6: %s is off during reduced service", (short) => {
+    expect(availableCataTrip(option(short, 15, 0, short), new Date(requested))).toBe(false);
+  });
+  it("6: Blue Loop and community routes remain during reduced service", () => {
+    expect(availableCataTrip(option("BL", 15), new Date(requested))).toBe(true);
+    expect(availableCataTrip(option("N", 15, 0, "N"), new Date(requested))).toBe(true);
+  });
+  it("5: midnight service checks use Eastern date, not server UTC", () => {
+    expect(serviceStatus(new Date("2026-11-27T02:00:00Z")).holiday).toBe("Thanksgiving Day");
+  });
+  it("7: short-trip empty results recommend walking, not a service outage", () => {
+    expect(emptyTripReason([], { seconds: 540, meters: 700, polyline: "" }, null, false)).toBe("short-walk");
+    expect(emptyTripReason([], { seconds: 540, meters: 700, polyline: "" }, "Thanksgiving Day", false)).toBe("holiday");
+  });
+  it.each(["Fullington Trailways", "Port Authority", "Megabus"])("8: %s never receives the CATA fare", (agency) => {
+    const bus = option("N", 16, 0, "N");
+    bus.segments.forEach((s) => { if (s.type === "bus") s.agencies = [agency]; });
+    expect(markServiceArea(bus, false)).toMatchObject({ outsideCata: true, free: false, fareText: "Fare varies by carrier" });
+    expect(tripTips({ trip: markServiceArea(bus, false), originLabel: "HUB", destinationLabel: "Pittsburgh", when: new Date(requested) }).some((t) => t.id === "fare")).toBe(false);
+  });
+  it("8: an outside-Centre-County destination never gets CATA fare", () => {
+    expect(outsideCentreCounty("Allegheny County")).toBe(true);
+    expect(outsideCentreCounty("Centre County")).toBe(false);
+    expect(outsideCentreCounty(undefined)).toBe(false);
+    expect(markServiceArea(option("N", 16, 0, "N"), true).fareText).not.toBe("$2.50");
+  });
+  it("8: 2-hour walk remains, longer walks and 59-hour airport walks are hidden", () => {
+    expect(compareOptions([], { seconds: 7200, meters: 10000, polyline: "" }, ref)).toHaveLength(1);
+    expect(compareOptions([], { seconds: 7201, meters: 10000, polyline: "" }, ref)).toHaveLength(0);
+    expect(compareOptions([], { seconds: 59 * 3600 + 42 * 60, meters: 200000, polyline: "" }, ref)).toHaveLength(0);
+  });
+  it("9: ambiguous Allen/College intersection searches include State College", () => {
+    expect(localAutocompleteInput("Allen St and College Ave")).toBe("Allen St and College Ave, State College, PA");
+    expect(localAutocompleteInput("HUB, University Park, PA")).toBe("HUB, University Park, PA");
+  });
+  it("arrive-by walking leaves nine minutes before the requested arrival", () => {
+    const walk = compareOptions([], { seconds: 540, meters: 700, polyline: "" }, { mode: "arrive", refMs: requested })[0];
+    expect(walk?.startMs).toBe(requested - 540000);
+    expect(walk?.endMs).toBe(requested);
   });
 });
 

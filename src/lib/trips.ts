@@ -30,6 +30,7 @@ export type BusSegment = {
   departTime?: string | undefined;
   arriveTime?: string | undefined;
   stopCount: number;
+  agencies?: string[];
 };
 
 export type Segment = WalkSegment | BusSegment;
@@ -46,6 +47,8 @@ export type Trip = {
   transfers: number;
   free: boolean;
   fareText: string;
+  outsideCata?: boolean;
+  labels?: ComparisonLabel[];
   departText?: string | undefined;
   arriveText?: string | undefined;
   /** When you need to leave your starting point (ms since epoch), including the walk to the stop. */
@@ -61,6 +64,9 @@ export type Trip = {
 export type TimeRef = { mode: "depart" | "arrive"; refMs: number };
 
 export type WalkOnly = { seconds: number; meters: number; polyline: string } | null;
+export type ComparisonLabel = "Recommended" | "Fastest overall" | "Fastest bus" | "Walk only" | "Fewest transfers" | "Least walking" | "Cheapest";
+export const WALK_RECOMMENDATION_SECONDS = 3 * 60;
+export const MAX_WALK_SECONDS = 2 * 60 * 60;
 
 /** CATA lines that are fare-free for everyone (Campus Service). */
 export const FREE_LINES = ["BL", "WL", "RL"] as const;
@@ -86,13 +92,6 @@ export function tripFare(buses: Pick<BusSegment, "lineShort" | "lineName">[]): {
   return free ? { free: true, fareText: "Free" } : { free: false, fareText: COMMUNITY_FARE };
 }
 
-// Ranking weights (bus-first, free-first). Units: minutes of "cost".
-export const RANKING = {
-  walkMinuteExtra: 0.5, // each walking minute counts 1.5x travel time
-  transferMinutes: 4, // each transfer costs 4 extra minutes
-  paidFareMinutes: 10, // a $2.50 fare counts like 10 extra minutes, so free Loops/Link win close calls
-} as const;
-
 type Rankable = Pick<Trip, "totalSeconds" | "walkSeconds" | "transfers" | "free" | "busRides"> &
   Partial<Pick<Trip, "startMs" | "endMs">>;
 
@@ -104,23 +103,20 @@ export function idleSeconds(t: Partial<Pick<Trip, "startMs" | "endMs">>, ref?: T
 }
 
 export function tripScore(t: Rankable, ref?: TimeRef): number {
-  const minutes = (t.totalSeconds + idleSeconds(t, ref)) / 60;
-  const walk = t.walkSeconds / 60;
-  return (
-    minutes +
-    walk * RANKING.walkMinuteExtra +
-    t.transfers * RANKING.transferMinutes +
-    (t.free ? 0 : RANKING.paidFareMinutes)
-  );
+  if (ref?.mode === "depart" && t.endMs != null) return Math.max(0, (t.endMs - ref.refMs) / 1000);
+  return t.totalSeconds + (ref?.mode === "depart" ? idleSeconds(t, ref) : 0);
 }
 
-/** Bus-first ordering: any trip with a bus ride comes before trips without one; then by score. */
+/** Arrival-based ordering; no fare or bus-first penalty. Arrive-by favors the latest feasible departure. */
 export function rankTrips<T extends Rankable>(trips: T[], ref?: TimeRef): T[] {
   return [...trips].sort((a, b) => {
-    const aBus = a.busRides > 0 ? 0 : 1;
-    const bBus = b.busRides > 0 ? 0 : 1;
-    if (aBus !== bBus) return aBus - bBus;
-    return tripScore(a, ref) - tripScore(b, ref);
+    if (ref?.mode === "arrive" && a.startMs != null && b.startMs != null) {
+      const aLate = a.endMs != null && a.endMs > ref.refMs;
+      const bLate = b.endMs != null && b.endMs > ref.refMs;
+      if (aLate !== bLate) return aLate ? 1 : -1;
+      return b.startMs - a.startMs || a.walkSeconds - b.walkSeconds;
+    }
+    return tripScore(a, ref) - tripScore(b, ref) || a.walkSeconds - b.walkSeconds || a.transfers - b.transfers;
   });
 }
 
@@ -145,12 +141,13 @@ export function groupByRoute(ranked: Trip[]): Trip[] {
     else groups.set(k, [t]);
   }
   return [...groups.values()].map(([lead, ...rest]) => {
-    const leadStart = lead!.startMs ?? 0;
+    if (!lead) throw new Error("Empty route group");
+    const leadStart = lead.startMs ?? 0;
     const later = rest
       .filter((t) => (t.startMs ?? 0) > leadStart && t.departText)
       .sort((a, b) => (a.startMs ?? 0) - (b.startMs ?? 0))
       .map((t) => t.departText as string);
-    return { ...lead!, laterDepartures: [...new Set(later)].slice(0, 3) };
+    return { ...lead, laterDepartures: [...new Set(later)].slice(0, 3) };
   });
 }
 
@@ -158,7 +155,67 @@ export function groupByRoute(ranked: Trip[]): Trip[] {
 export function walkingIsFaster(best: Pick<Trip, "totalSeconds"> | undefined, walk: WalkOnly): boolean {
   if (!walk) return false;
   if (!best) return true;
-  return walk.seconds <= best.totalSeconds;
+  return walk.seconds <= MAX_WALK_SECONDS && walk.seconds <= best.totalSeconds + WALK_RECOMMENDATION_SECONDS;
+}
+
+/** Anchor headline duration to the rider's request exactly once, preserving scheduled leave-by time. */
+export function anchorTrip(trip: Trip, ref: TimeRef): Trip {
+  const totalSeconds = tripScore(trip, ref);
+  return { ...trip, totalSeconds, waitSeconds: Math.max(0, totalSeconds - trip.walkSeconds - trip.busSeconds) };
+}
+
+export function compareOptions(buses: Trip[], walk: WalkOnly, ref: TimeRef): Trip[] {
+  const options = [...buses];
+  if (walk && walk.seconds <= MAX_WALK_SECONDS) {
+    const startMs = ref.mode === "depart" ? ref.refMs : ref.refMs - walk.seconds * 1000;
+    options.push({ id: "walk", totalSeconds: walk.seconds, meters: walk.meters, walkSeconds: walk.seconds,
+      walkMeters: walk.meters, busSeconds: 0, waitSeconds: 0, busRides: 0, transfers: 0, free: true,
+      fareText: "Free", startMs, endMs: startMs + walk.seconds * 1000, laterDepartures: [],
+      segments: [{ type: "walk", seconds: walk.seconds, meters: walk.meters, polyline: walk.polyline ? [walk.polyline] : [], instructions: [] }] });
+  }
+  const ranked = rankTrips(options, ref);
+  const fastest = ranked[0];
+  const fastestBus = ranked.find((t) => t.busRides > 0);
+  const walking = ranked.find((t) => t.busRides === 0);
+  const recommended = walking && walkingIsFaster(fastestBus, walk) ? walking : fastest;
+  const minTransfers = Math.min(...buses.map((t) => t.transfers));
+  const minWalk = Math.min(...options.map((t) => t.walkSeconds));
+  const knownFares = options.filter((t) => !t.outsideCata);
+  const hasFree = knownFares.some((t) => t.free);
+  return ranked.map((t) => {
+    const labels: ComparisonLabel[] = [];
+    if (t.id === recommended?.id) labels.push("Recommended");
+    if (t.id === fastest?.id) labels.push("Fastest overall");
+    if (t.id === fastestBus?.id) labels.push("Fastest bus");
+    if (!t.busRides) labels.push("Walk only");
+    if (t.busRides && t.transfers === minTransfers) labels.push("Fewest transfers");
+    if (t.walkSeconds === minWalk) labels.push("Least walking");
+    if (!t.outsideCata && (t.free || !hasFree)) labels.push("Cheapest");
+    return { ...t, labels };
+  }).sort((a, b) => Number(b.id === recommended?.id) - Number(a.id === recommended?.id));
+}
+
+export function isCataBus(bus: Pick<BusSegment, "lineShort" | "lineName" | "agencies" | "lineUrl">): boolean {
+  const agencies = bus.agencies ?? [];
+  if (agencies.length) return agencies.every((name) => /\bcata\b|centre area transportation authority/i.test(name));
+  if (/fullington|megabus|greyhound|port authority|pittsburgh regional transit/i.test(bus.lineName)) return false;
+  return /catabus\.com/i.test(bus.lineUrl ?? "") || /^(BL|WL|RL|A|B|C|CC|F|G|H|HU|K|N|NE|P|R|RC|S|V|VE|W|WE|XB|XG)$/i.test(bus.lineShort) || isFreeLine(bus.lineShort, bus.lineName);
+}
+
+export function outsideCentreCounty(county: string | undefined): boolean {
+  return county != null && !/^Centre( County)?$/i.test(county.trim());
+}
+
+export function markServiceArea(trip: Trip, outsideDestination: boolean): Trip {
+  const outsideCata = outsideDestination || trip.segments.some((s) => s.type === "bus" && !isCataBus(s));
+  return outsideCata ? { ...trip, outsideCata: true, free: false, fareText: "Fare varies by carrier" } : trip;
+}
+
+export function emptyTripReason(trips: Trip[], walk: WalkOnly, holiday: string | null, outside: boolean) {
+  if (holiday) return "holiday";
+  if (outside) return "outside";
+  if (!trips.length && walk && walk.seconds <= 30 * 60) return "short-walk";
+  return trips.length ? null : "no-service";
 }
 
 export function parseDuration(s: string | undefined): number {
@@ -194,6 +251,7 @@ type RawStep = {
       color?: string | undefined;
       textColor?: string | undefined;
       uri?: string | undefined;
+      agencies?: { name?: string }[];
     };
   };
 };
@@ -240,6 +298,7 @@ export function normalizeRoute(route: RawRoute, id: string): Trip {
         departTime: td.stopDetails?.departureTime,
         arriveTime: td.stopDetails?.arrivalTime,
         stopCount: td.stopCount ?? 0,
+        agencies: (line.agencies ?? []).flatMap((a) => a.name ? [a.name] : []),
       });
     } else {
       const last = segments[segments.length - 1];
@@ -277,7 +336,8 @@ export function normalizeRoute(route: RawRoute, id: string): Trip {
   const walkBefore = segments.slice(0, Math.max(0, firstBusIdx)).reduce((a, s) => a + s.seconds, 0);
   const walkAfter = lastBusIdx >= 0 ? segments.slice(lastBusIdx + 1).reduce((a, s) => a + s.seconds, 0) : 0;
   const firstDep = buses[0]?.departTime ? Date.parse(buses[0].departTime) : NaN;
-  const lastArr = buses[buses.length - 1]?.arriveTime ? Date.parse(buses[buses.length - 1]!.arriveTime!) : NaN;
+  const lastBus = buses[buses.length - 1];
+  const lastArr = lastBus?.arriveTime ? Date.parse(lastBus.arriveTime) : NaN;
 
   return {
     id,

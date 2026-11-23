@@ -47,6 +47,7 @@ export function PlaceInput({ label, marker, value, onChange, placeholder, allowL
   const nicknames = open ? matchNicknames(text) : [];
 
   const choose = (p: PlaceRef) => {
+    ++reqId.current;
     onChange(p);
     setText(p.label);
     setOpen(false);
@@ -136,7 +137,7 @@ export function PlaceInput({ label, marker, value, onChange, placeholder, allowL
               <button
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={() => choose({ label: s.text, placeId: s.placeId })}
+                onClick={() => choose({ label: s.text, placeId: s.placeId, ...(token.current ? { sessionToken: token.current } : {}) })}
                 className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-muted"
               >
                 <MapPin className="size-4 shrink-0 text-muted-foreground" />
