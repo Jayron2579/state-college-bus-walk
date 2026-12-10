@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Bus, ChevronDown, Footprints, Repeat, Clock, Moon, Undo2 } from "lucide-react";
+import { Bus, ChevronDown, Footprints, Repeat, Clock, Moon, Undo2, Map as MapIcon } from "lucide-react";
 import { formatMiles, formatMinutes, type BusSegment, type Trip } from "@/lib/trips";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -52,11 +52,14 @@ export function TripCard({
   rank,
   selected,
   onSelect,
+  onShowMap,
 }: {
   trip: Trip;
   rank: number;
   selected: boolean;
   onSelect: () => void;
+  /** Phones: the map sits below every card, so offer a jump to it. */
+  onShowMap?: () => void;
 }) {
   const [open, setOpen] = useState(rank === 0);
 
@@ -175,6 +178,16 @@ export function TripCard({
         </div>
       </Button>
 
+      {onShowMap && (
+        <Button
+          variant="ghost"
+          type="button"
+          onClick={onShowMap}
+          className="flex h-auto w-full items-center justify-center gap-1.5 rounded-none border-t px-4 py-2 text-xs font-semibold uppercase text-primary hover:bg-muted lg:hidden"
+        >
+          <MapIcon className="size-4" /> Show on map
+        </Button>
+      )}
       <Button variant="ghost"
         type="button"
         onClick={() => setOpen((o) => !o)}

@@ -327,7 +327,17 @@ function Planner() {
               </div>
             )}
             {result.trips.map((t, i) => (
-              <TripCard key={t.id} trip={t} rank={i} selected={selected === i} onSelect={() => setSelected(i)} />
+              <TripCard
+                key={t.id}
+                trip={t}
+                rank={i}
+                selected={selected === i}
+                onSelect={() => setSelected(i)}
+                onShowMap={() => {
+                  setSelected(i);
+                  document.getElementById("trip-map")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                }}
+              />
             ))}
 
             {rides && (
@@ -391,12 +401,21 @@ function Planner() {
         {!result && <HowWeRank />}
       </div>
 
-      <div className="h-[55vh] lg:sticky lg:top-6 lg:h-[calc(100vh-7rem)]">
+      <div id="trip-map" className="relative h-[70vh] scroll-mt-3 lg:sticky lg:top-6 lg:h-[calc(100vh-7rem)]">
         <ClientOnly fallback={<div className="h-full w-full rounded-2xl border bg-muted" />}>
           <Suspense fallback={<div className="h-full w-full rounded-2xl border bg-muted" />}>
             <TripMap trip={selectedTrip} walkOnly={result?.walkOnly} showWalkOnly={showWalk} />
           </Suspense>
         </ClientOnly>
+        {result && (
+          <button
+            type="button"
+            onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+            className="absolute left-3 top-3 z-10 rounded-full bg-card px-3 py-1.5 text-xs font-bold shadow-[var(--shadow-card)] lg:hidden"
+          >
+            ↑ Back to trips
+          </button>
+        )}
       </div>
     </main>
   );
@@ -442,7 +461,8 @@ function HowWeRank() {
         </li>
         <li>
           <strong className="text-foreground">Walking stays visible.</strong> Every trip shows its walking minutes and distance, and the
-          walk-only option goes first when it is within 3 minutes of the fastest bus. Walks over 2 hours are hidden.
+          walk-only option is recommended when it is within 3 minutes of the fastest bus, unless the walk is over 40 minutes
+          or it's raining, snowing or freezing (then it has to actually be faster). Walks over 2 hours are hidden.
         </li>
       </ul>
     </section>
