@@ -144,7 +144,7 @@ function Welcome() {
           {
             icon: Radio,
             title: "Real CATA schedules",
-            body: "Scheduled times from CATA, with quick links to Penn State Go for live bus locations.",
+            body: "Scheduled times from CATA, plus how to check live arrivals: the Penn State Go app or texting CATA your stop number.",
           },
         ].map((f) => (
           <div key={f.title} className="rounded-2xl border bg-card p-5 shadow-[var(--shadow-card)]">
