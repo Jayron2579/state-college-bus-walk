@@ -19,10 +19,16 @@ export const SERVICE_CALENDAR = {
   suspendedLines: ["WL", "RL", "HU", "NE", "RC", "VE", "WE"],
 } as const;
 
-export const REDUCED_SERVICE_NOTICE = "Reduced service this week: only the Blue Loop runs on campus; White Loop, Red Link and express routes (HU, NE, RC, VE, WE) are off.";
+export const REDUCED_SERVICE_NOTICE =
+  "Reduced service this week: only the Blue Loop runs on campus; White Loop, Red Link and express routes (HU, NE, RC, VE, WE) are off.";
 
 export function serviceDate(when: Date): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(when);
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/New_York",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(when);
 }
 
 export function serviceStatus(when: Date) {
@@ -40,43 +46,120 @@ export function availableCataTrip(trip: Trip, when: Date): boolean {
     if (s.type !== "bus" || !isCataBus(s)) return true;
     const rideStatus = s.departTime ? serviceStatus(new Date(s.departTime)) : status;
     if (rideStatus.holiday) return false;
-    return !rideStatus.reduced || !((SERVICE_CALENDAR.suspendedLines as readonly string[]).includes(s.lineShort.toUpperCase()) || /white\s+loop|red\s+link/i.test(s.lineName));
+    return (
+      !rideStatus.reduced ||
+      !(
+        (SERVICE_CALENDAR.suspendedLines as readonly string[]).includes(
+          s.lineShort.toUpperCase(),
+        ) || /white\s+loop|red\s+link/i.test(s.lineName)
+      )
+    );
   });
 }
 
 export function localAutocompleteInput(input: string): string {
-  return /state college|university park|penn state|\bPA\b/i.test(input) ? input : `${input}, State College, PA`;
+  return /state college|university park|penn state|\bPA\b/i.test(input)
+    ? input
+    : `${input}, State College, PA`;
 }
 
 /** Student nicknames → what to search for. */
 export const NICKNAMES: { names: string[]; query: string; label: string }[] = [
-  { names: ["hub", "the hub"], query: "HUB-Robeson Center, University Park, PA", label: "The HUB (HUB-Robeson Center)" },
+  {
+    names: ["hub", "the hub"],
+    query: "HUB-Robeson Center, University Park, PA",
+    label: "The HUB (HUB-Robeson Center)",
+  },
   { names: ["old main"], query: "Old Main, University Park, PA", label: "Old Main" },
-  { names: ["pattee", "paterno", "pattee library", "paterno library"], query: "Pattee Library, University Park, PA", label: "Pattee / Paterno Library" },
-  { names: ["beaver stadium", "stadium"], query: "Beaver Stadium, University Park, PA", label: "Beaver Stadium" },
-  { names: ["bjc", "bryce jordan", "bryce jordan center"], query: "Bryce Jordan Center, University Park, PA", label: "BJC (Bryce Jordan Center)" },
-  { names: ["downtown", "downtown state college"], query: "S Allen St & E College Ave, State College, PA", label: "Downtown (College & Allen)" },
+  {
+    names: ["pattee", "paterno", "pattee library", "paterno library"],
+    query: "Pattee Library, University Park, PA",
+    label: "Pattee / Paterno Library",
+  },
+  {
+    names: ["beaver stadium", "stadium"],
+    query: "Beaver Stadium, University Park, PA",
+    label: "Beaver Stadium",
+  },
+  {
+    names: ["bjc", "bryce jordan", "bryce jordan center"],
+    query: "Bryce Jordan Center, University Park, PA",
+    label: "BJC (Bryce Jordan Center)",
+  },
+  {
+    names: ["downtown", "downtown state college"],
+    query: "S Allen St & E College Ave, State College, PA",
+    label: "Downtown (College & Allen)",
+  },
   { names: ["toftrees"], query: "Toftrees, State College, PA", label: "Toftrees" },
-  { names: ["westgate"], query: "Westgate Building, University Park, PA", label: "Westgate Building" },
-  { names: ["mount nittany", "mt nittany", "hospital", "mount nittany medical center"], query: "Mount Nittany Medical Center, State College, PA", label: "Mount Nittany Medical Center" },
-  { names: ["nittany mall", "mall"], query: "Nittany Mall, State College, PA", label: "Nittany Mall" },
+  {
+    names: ["westgate"],
+    query: "Westgate Building, University Park, PA",
+    label: "Westgate Building",
+  },
+  {
+    names: ["mount nittany", "mt nittany", "hospital", "mount nittany medical center"],
+    query: "Mount Nittany Medical Center, State College, PA",
+    label: "Mount Nittany Medical Center",
+  },
+  {
+    names: ["nittany mall", "mall"],
+    query: "Nittany Mall, State College, PA",
+    label: "Nittany Mall",
+  },
   { names: ["east halls"], query: "East Halls, University Park, PA", label: "East Halls" },
   { names: ["west halls"], query: "West Halls, University Park, PA", label: "West Halls" },
   { names: ["north halls"], query: "North Halls, University Park, PA", label: "North Halls" },
   { names: ["south halls"], query: "South Halls, University Park, PA", label: "South Halls" },
-  { names: ["pollock halls", "pollock"], query: "Pollock Halls, University Park, PA", label: "Pollock Halls" },
-  { names: ["ist", "ist building", "westgate building"], query: "Westgate Building, University Park, PA", label: "Westgate (IST) Building" },
+  {
+    names: ["pollock halls", "pollock"],
+    query: "Pollock Halls, University Park, PA",
+    label: "Pollock Halls",
+  },
+  {
+    names: ["ist", "ist building", "westgate building"],
+    query: "Westgate Building, University Park, PA",
+    label: "Westgate (IST) Building",
+  },
   { names: ["rec hall"], query: "Rec Hall, University Park, PA", label: "Rec Hall" },
-  { names: ["willard", "willard building"], query: "Willard Building, University Park, PA", label: "Willard Building" },
-  { names: ["kern", "kern building"], query: "Kern Graduate Building, University Park, PA", label: "Kern Building" },
-  { names: ["walmart", "walmart atherton", "walmart north atherton"], query: "Walmart Supercenter, North Atherton Street, State College, PA", label: "Walmart (N Atherton St)" },
-  { names: ["walmart benner", "walmart benner pike", "benner walmart"], query: "Walmart Supercenter, Benner Pike, State College, PA", label: "Walmart (Benner Pike)" },
+  {
+    names: ["willard", "willard building"],
+    query: "Willard Building, University Park, PA",
+    label: "Willard Building",
+  },
+  {
+    names: ["kern", "kern building"],
+    query: "Kern Graduate Building, University Park, PA",
+    label: "Kern Building",
+  },
+  {
+    names: ["walmart", "walmart atherton", "walmart north atherton"],
+    query: "Walmart Supercenter, North Atherton Street, State College, PA",
+    label: "Walmart (N Atherton St)",
+  },
+  {
+    names: ["walmart benner", "walmart benner pike", "benner walmart"],
+    query: "Walmart Supercenter, Benner Pike, State College, PA",
+    label: "Walmart (Benner Pike)",
+  },
   { names: ["wegmans"], query: "Wegmans, State College, PA", label: "Wegmans" },
   { names: ["target"], query: "Target, State College, PA", label: "Target (State College)" },
-  { names: ["airport", "university park airport"], query: "University Park Airport, State College, PA", label: "University Park Airport" },
+  {
+    names: ["airport", "university park airport"],
+    query: "University Park Airport, State College, PA",
+    label: "University Park Airport",
+  },
 ];
 
-export const QUICK_PICKS = ["hub", "downtown", "bjc", "beaver stadium", "nittany mall", "mount nittany", "toftrees"];
+export const QUICK_PICKS = [
+  "hub",
+  "downtown",
+  "bjc",
+  "beaver stadium",
+  "nittany mall",
+  "mount nittany",
+  "toftrees",
+];
 
 export function findNickname(input: string) {
   const q = input.trim().toLowerCase();
@@ -88,7 +171,9 @@ export function findNickname(input: string) {
 export function matchNicknames(input: string) {
   const q = input.trim().toLowerCase();
   if (q.length < 2) return [];
-  return NICKNAMES.filter((n) => n.names.some((name) => name.startsWith(q)) || n.label.toLowerCase().includes(q)).slice(0, 3);
+  return NICKNAMES.filter(
+    (n) => n.names.some((name) => name.startsWith(q)) || n.label.toLowerCase().includes(q),
+  ).slice(0, 3);
 }
 
 export type LatLngLite = { lat: number; lng: number };
@@ -158,21 +243,36 @@ export function weatherVerdict(input: { tempF: number; code: number; precipMm: n
 /** Hourly forecast for State College from Open-Meteo (free, no key). Never fails the search. */
 export async function weatherAt(whenMs: number): Promise<Weather | null> {
   try {
-    const url = "https://api.open-meteo.com/v1/forecast?latitude=40.7982&longitude=-77.8599" +
+    const url =
+      "https://api.open-meteo.com/v1/forecast?latitude=40.7982&longitude=-77.8599" +
       "&hourly=temperature_2m,precipitation,weather_code&temperature_unit=fahrenheit&timezone=UTC&past_days=1&forecast_days=7";
     const res = await fetch(url, { signal: AbortSignal.timeout(3000) });
     if (!res.ok) return null;
-    const j = (await res.json()) as { hourly?: { time: string[]; temperature_2m: number[]; precipitation: number[]; weather_code: number[] } };
+    const j = (await res.json()) as {
+      hourly?: {
+        time: string[];
+        temperature_2m: number[];
+        precipitation: number[];
+        weather_code: number[];
+      };
+    };
     const h = j.hourly;
     if (!h?.time.length) return null;
     let best = 0;
     let gap = Infinity;
     h.time.forEach((t, i) => {
       const d = Math.abs(Date.parse(`${t}:00Z`) - whenMs);
-      if (d < gap) { gap = d; best = i; }
+      if (d < gap) {
+        gap = d;
+        best = i;
+      }
     });
     if (gap > 2 * 3600_000) return null;
-    return weatherVerdict({ tempF: h.temperature_2m[best] ?? 50, code: h.weather_code[best] ?? 0, precipMm: h.precipitation[best] ?? 0 });
+    return weatherVerdict({
+      tempF: h.temperature_2m[best] ?? 50,
+      code: h.weather_code[best] ?? 0,
+      precipMm: h.precipitation[best] ?? 0,
+    });
   } catch {
     return null;
   }
@@ -181,7 +281,13 @@ export async function weatherAt(whenMs: number): Promise<Weather | null> {
 /** Arrive-by searches aim this many minutes before the real deadline (class, exam, pickup). */
 export const ARRIVE_BUFFER_MINUTES = 10;
 
-export type Tip = { id: string; tone: "info" | "warn" | "walk"; title: string; body: string; href?: string | undefined };
+export type Tip = {
+  id: string;
+  tone: "info" | "warn" | "walk";
+  title: string;
+  body: string;
+  href?: string | undefined;
+};
 
 export const LINKS = {
   alerts: "https://catabus.com/rider-tools/riders/rider-alerts/",
@@ -250,7 +356,10 @@ export function tripTips(input: {
     tips.push({
       id: "late",
       tone: "warn",
-      title: weekend && !(hour >= 22 || hour < 6) ? "Weekend schedules are lighter" : "Late night — check the last bus",
+      title:
+        weekend && !(hour >= 22 || hour < 6)
+          ? "Weekend schedules are lighter"
+          : "Late night — check the last bus",
       body: "Loop hours drop and some routes are part-time. If service has ended, Penn State's Ride Smart by Lyft credits (downtown → campus residence areas), CATAGO!, or Uber/Lyft can help — check current terms.",
       href: LINKS.alerts,
     });

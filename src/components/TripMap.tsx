@@ -70,7 +70,14 @@ export default function TripMap({
           strokeOpacity: 0,
           icons: [
             {
-              icon: { path: google.maps.SymbolPath.CIRCLE, scale: 3, fillColor: walkColor, fillOpacity: 1, strokeColor: walkColor, strokeOpacity: 1 },
+              icon: {
+                path: google.maps.SymbolPath.CIRCLE,
+                scale: 3,
+                fillColor: walkColor,
+                fillOpacity: 1,
+                strokeColor: walkColor,
+                strokeOpacity: 1,
+              },
               offset: "0",
               repeat: "10px",
             },
@@ -96,8 +103,20 @@ export default function TripMap({
             path = decodePolyline(enc);
             path.forEach((p) => bounds.extend(p));
             overlays.current.push(
-              new google.maps.Polyline({ map, path, strokeColor: ink, strokeWeight: 9, strokeOpacity: 0.9 }),
-              new google.maps.Polyline({ map, path, strokeColor: seg.color, strokeWeight: 5, strokeOpacity: 1 }),
+              new google.maps.Polyline({
+                map,
+                path,
+                strokeColor: ink,
+                strokeWeight: 9,
+                strokeOpacity: 0.9,
+              }),
+              new google.maps.Polyline({
+                map,
+                path,
+                strokeColor: seg.color,
+                strokeWeight: 5,
+                strokeOpacity: 1,
+              }),
             );
           }
           if (!first) first = path[0];
@@ -109,8 +128,20 @@ export default function TripMap({
               map,
               position: seg.fromLocation,
               title: `Board ${seg.lineName} at ${seg.fromStop}`,
-              label: { text: seg.lineShort.slice(0, 3), color: seg.textColor, fontSize: "11px", fontWeight: "700" },
-              icon: { path: google.maps.SymbolPath.CIRCLE, scale: 13, fillColor: seg.color, fillOpacity: 1, strokeColor: "#ffffff", strokeWeight: 2 },
+              label: {
+                text: seg.lineShort.slice(0, 3),
+                color: seg.textColor,
+                fontSize: "11px",
+                fontWeight: "700",
+              },
+              icon: {
+                path: google.maps.SymbolPath.CIRCLE,
+                scale: 13,
+                fillColor: seg.color,
+                fillOpacity: 1,
+                strokeColor: "#ffffff",
+                strokeWeight: 2,
+              },
             }),
           );
         }
@@ -132,7 +163,19 @@ export default function TripMap({
           map,
           path,
           strokeOpacity: 0,
-          icons: [{ icon: { path: "M 0,-1 0,1", strokeColor: accent, strokeOpacity: 1, strokeWeight: 4, scale: 3 }, offset: "0", repeat: "14px" }],
+          icons: [
+            {
+              icon: {
+                path: "M 0,-1 0,1",
+                strokeColor: accent,
+                strokeOpacity: 1,
+                strokeWeight: 4,
+                scale: 3,
+              },
+              offset: "0",
+              repeat: "14px",
+            },
+          ],
         }),
       );
       if (meet.stopLocation) {
@@ -142,14 +185,37 @@ export default function TripMap({
             position: meet.stopLocation,
             title: `Meet the ${meet.lineShort} at ${meet.stopName}`,
             label: { text: "1↩", color: "#1b2540", fontSize: "10px", fontWeight: "700" },
-            icon: { path: google.maps.SymbolPath.CIRCLE, scale: 12, fillColor: accent, fillOpacity: 1, strokeColor: "#ffffff", strokeWeight: 2 },
+            icon: {
+              path: google.maps.SymbolPath.CIRCLE,
+              scale: 12,
+              fillColor: accent,
+              fillOpacity: 1,
+              strokeColor: "#ffffff",
+              strokeWeight: 2,
+            },
           }),
         );
       }
     }
 
-    if (first) overlays.current.push(new google.maps.Marker({ map, position: first, title: "Start", label: { text: "A", color: "#ffffff", fontWeight: "700" } }));
-    if (last) overlays.current.push(new google.maps.Marker({ map, position: last, title: "Destination", label: { text: "B", color: "#ffffff", fontWeight: "700" } }));
+    if (first)
+      overlays.current.push(
+        new google.maps.Marker({
+          map,
+          position: first,
+          title: "Start",
+          label: { text: "A", color: "#ffffff", fontWeight: "700" },
+        }),
+      );
+    if (last)
+      overlays.current.push(
+        new google.maps.Marker({
+          map,
+          position: last,
+          title: "Destination",
+          label: { text: "B", color: "#ffffff", fontWeight: "700" },
+        }),
+      );
     if (focusMeet && !meetBounds.isEmpty()) map.fitBounds(meetBounds, 64);
     else if (!bounds.isEmpty()) map.fitBounds(bounds, 48);
   }, [ready, trip, walkOnly, showWalkOnly, focusMeet]);

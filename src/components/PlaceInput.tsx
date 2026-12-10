@@ -33,7 +33,7 @@ export function PlaceInput({ label, marker, value, onChange, placeholder, allowL
     }
     typing.current = false;
     setText(value?.label ?? "");
-  }, [value?.label]);
+  }, [value]);
 
   useEffect(() => {
     if (!open) return;
@@ -56,7 +56,11 @@ export function PlaceInput({ label, marker, value, onChange, placeholder, allowL
   const saved = useSavedPlaces();
   const q = text.trim().toLowerCase();
   const savedMatches = open
-    ? saved.places.filter((p) => p.label !== value?.label && (q.length < 2 || p.label.toLowerCase().includes(q))).slice(0, 4)
+    ? saved.places
+        .filter(
+          (p) => p.label !== value?.label && (q.length < 2 || p.label.toLowerCase().includes(q)),
+        )
+        .slice(0, 4)
     : [];
 
   const choose = (p: PlaceRef) => {
@@ -82,7 +86,10 @@ export function PlaceInput({ label, marker, value, onChange, placeholder, allowL
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setLocating(false);
-        choose({ label: "My location", location: { lat: pos.coords.latitude, lng: pos.coords.longitude } });
+        choose({
+          label: "My location",
+          location: { lat: pos.coords.latitude, lng: pos.coords.longitude },
+        });
       },
       () => setLocating(false),
       { enableHighAccuracy: true, timeout: 10000 },
@@ -93,7 +100,9 @@ export function PlaceInput({ label, marker, value, onChange, placeholder, allowL
 
   return (
     <div className="relative">
-      <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">{label}</label>
+      <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+        {label}
+      </label>
       <div className="flex items-center gap-2 rounded-xl border border-input bg-card px-3 shadow-[var(--shadow-card)] focus-within:border-ring">
         <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-signage text-xs font-bold text-signage-foreground">
           {marker}
@@ -111,7 +120,12 @@ export function PlaceInput({ label, marker, value, onChange, placeholder, allowL
             }
           }}
           onFocus={() => setOpen(true)}
-          onBlur={() => setTimeout(() => { commitTyped(); setOpen(false); }, 150)}
+          onBlur={() =>
+            setTimeout(() => {
+              commitTyped();
+              setOpen(false);
+            }, 150)
+          }
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault();
@@ -129,7 +143,9 @@ export function PlaceInput({ label, marker, value, onChange, placeholder, allowL
             aria-label={saved.isSaved(value) ? "Remove from saved places" : "Save this place"}
             title={saved.isSaved(value) ? "Remove from saved places" : "Save this place"}
           >
-            <Star className={cn("size-4", saved.isSaved(value) && "fill-accent text-accent-foreground")} />
+            <Star
+              className={cn("size-4", saved.isSaved(value) && "fill-accent text-accent-foreground")}
+            />
           </button>
         )}
         {allowLocate && (
@@ -177,7 +193,13 @@ export function PlaceInput({ label, marker, value, onChange, placeholder, allowL
               <button
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={() => choose({ label: s.text, placeId: s.placeId, ...(token.current ? { sessionToken: token.current } : {}) })}
+                onClick={() =>
+                  choose({
+                    label: s.text,
+                    placeId: s.placeId,
+                    ...(token.current ? { sessionToken: token.current } : {}),
+                  })
+                }
                 className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-muted"
               >
                 <MapPin className="size-4 shrink-0 text-muted-foreground" />

@@ -43,10 +43,17 @@ export function useSavedPlaces() {
       window.removeEventListener("storage", sync);
     };
   }, []);
-  const isSaved = useCallback((p: PlaceRef | null) => !!p && places.some((x) => x.label === p.label), [places]);
+  const isSaved = useCallback(
+    (p: PlaceRef | null) => !!p && places.some((x) => x.label === p.label),
+    [places],
+  );
   const toggle = useCallback((p: PlaceRef) => {
     const list = read();
-    write(list.some((x) => x.label === p.label) ? list.filter((x) => x.label !== p.label) : [clean(p), ...list]);
+    write(
+      list.some((x) => x.label === p.label)
+        ? list.filter((x) => x.label !== p.label)
+        : [clean(p), ...list],
+    );
   }, []);
   return { places, isSaved, toggle };
 }

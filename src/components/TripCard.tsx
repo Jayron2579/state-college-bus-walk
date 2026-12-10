@@ -1,5 +1,14 @@
 import { useState } from "react";
-import { Bus, ChevronDown, Footprints, Repeat, Clock, Moon, Undo2, Map as MapIcon } from "lucide-react";
+import {
+  Bus,
+  ChevronDown,
+  Footprints,
+  Repeat,
+  Clock,
+  Moon,
+  Undo2,
+  Map as MapIcon,
+} from "lucide-react";
 import { formatMiles, formatMinutes, type BusSegment, type Trip } from "@/lib/trips";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -7,7 +16,10 @@ import { Button } from "@/components/ui/button";
 function LineBadge({ seg, className }: { seg: BusSegment; className?: string }) {
   return (
     <span
-      className={cn("inline-flex min-w-9 items-center justify-center rounded-md px-1.5 py-0.5 font-mono text-xs font-bold", className)}
+      className={cn(
+        "inline-flex min-w-9 items-center justify-center rounded-md px-1.5 py-0.5 font-mono text-xs font-bold",
+        className,
+      )}
       style={{ backgroundColor: seg.color, color: seg.textColor }}
     >
       {seg.lineShort}
@@ -15,9 +27,21 @@ function LineBadge({ seg, className }: { seg: BusSegment; className?: string }) 
   );
 }
 
-const clock = (ms: number) => new Date(ms).toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const clock = (ms: number) =>
+  new Date(ms).toLocaleString("en-US", {
+    timeZone: "America/New_York",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
 
-const time = (ms: number) => new Date(ms).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" });
+const time = (ms: number) =>
+  new Date(ms).toLocaleTimeString("en-US", {
+    timeZone: "America/New_York",
+    hour: "numeric",
+    minute: "2-digit",
+  });
 
 /** One-line summary following the playbook: route, board at, get off at, walk. */
 function headline(trip: Trip) {
@@ -74,17 +98,27 @@ export function TripCard({
       )}
       style={{ animationDelay: `${rank * 60}ms` }}
     >
-      <Button variant="ghost" type="button" onClick={onSelect} className="block h-auto w-full whitespace-normal rounded-none p-4 text-left hover:bg-transparent">
+      <Button
+        variant="ghost"
+        type="button"
+        onClick={onSelect}
+        className="block h-auto w-full whitespace-normal rounded-none p-4 text-left hover:bg-transparent"
+      >
         <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
           <div className="flex min-w-0 flex-1 flex-wrap gap-1">
-          {(trip.labels ?? []).map((label) => <span key={label}
-            className={cn(
-              "rounded-md px-2 py-0.5 text-[11px] font-bold uppercase",
-              label === "Recommended" ? "bg-signage text-signage-foreground" : "bg-secondary text-secondary-foreground",
-            )}
-          >
-            {label}
-          </span>)}
+            {(trip.labels ?? []).map((label) => (
+              <span
+                key={label}
+                className={cn(
+                  "rounded-md px-2 py-0.5 text-[11px] font-bold uppercase",
+                  label === "Recommended"
+                    ? "bg-signage text-signage-foreground"
+                    : "bg-secondary text-secondary-foreground",
+                )}
+              >
+                {label}
+              </span>
+            ))}
           </div>
           <span
             className={cn(
@@ -96,19 +130,29 @@ export function TripCard({
           </span>
         </div>
 
-        {trip.outsideCata && <p className="mb-2 text-sm font-bold text-accent-foreground">Outside CATA service</p>}
+        {trip.outsideCata && (
+          <p className="mb-2 text-sm font-bold text-accent-foreground">Outside CATA service</p>
+        )}
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="min-w-0">
-            <div className="font-signage text-3xl leading-none tabular">{formatMinutes(trip.totalSeconds)}</div>
+            <div className="font-signage text-3xl leading-none tabular">
+              {formatMinutes(trip.totalSeconds)}
+            </div>
             {trip.startMs != null && trip.endMs != null ? (
               <div className="mt-1 font-mono text-xs text-muted-foreground">
-                <div>Depart <strong className="text-foreground">{clock(trip.startMs)}</strong></div>
-                <div>Arrive <strong className="text-foreground">{clock(trip.endMs)}</strong> (scheduled · Eastern)</div>
+                <div>
+                  Depart <strong className="text-foreground">{clock(trip.startMs)}</strong>
+                </div>
+                <div>
+                  Arrive <strong className="text-foreground">{clock(trip.endMs)}</strong> (scheduled
+                  · Eastern)
+                </div>
               </div>
             ) : (
-                <div className="mt-1 font-mono text-xs text-muted-foreground">
-                  Depart {trip.departText ?? "unavailable"} · arrive {trip.arriveText ?? "unavailable"} (scheduled)
-                </div>
+              <div className="mt-1 font-mono text-xs text-muted-foreground">
+                Depart {trip.departText ?? "unavailable"} · arrive{" "}
+                {trip.arriveText ?? "unavailable"} (scheduled)
+              </div>
             )}
           </div>
           <div className="flex flex-wrap justify-end gap-1">
@@ -124,7 +168,9 @@ export function TripCard({
 
         {trip.lastBus && (
           <p className="mt-2 flex items-center gap-1.5 rounded-md bg-accent/20 px-2 py-1 text-xs font-bold">
-            <Moon className="size-3.5" /> Last {trip.segments.find((s): s is BusSegment => s.type === "bus")?.lineName ?? "bus"} tonight. Don't miss it.
+            <Moon className="size-3.5" /> Last{" "}
+            {trip.segments.find((s): s is BusSegment => s.type === "bus")?.lineName ?? "bus"}{" "}
+            tonight. Don't miss it.
           </p>
         )}
 
@@ -148,9 +194,15 @@ export function TripCard({
               <Undo2 className="size-3.5" /> Skip the wait: meet the bus one stop back
             </div>
             <p className="mt-0.5 text-foreground">
-              Leave at <strong>{time(trip.meetEarlier.leaveMs)}</strong>, walk {formatMinutes(trip.meetEarlier.walkSeconds)} ({formatMiles(trip.meetEarlier.walkMeters)}) to{" "}
-              <strong>{trip.meetEarlier.stopName}</strong>, arrive {time(trip.meetEarlier.reachStopMs)}. The {trip.meetEarlier.lineShort} gets there at{" "}
-              <strong>{time(trip.meetEarlier.busMs)}</strong>, {Math.round((trip.meetEarlier.originalBusMs - trip.meetEarlier.busMs) / 60000)} min before it reaches {trip.meetEarlier.originalStop}. Same bus, same arrival. <span className="font-semibold text-walk underline">Show this walk on the map</span>
+              Leave at <strong>{time(trip.meetEarlier.leaveMs)}</strong>, walk{" "}
+              {formatMinutes(trip.meetEarlier.walkSeconds)} (
+              {formatMiles(trip.meetEarlier.walkMeters)}) to{" "}
+              <strong>{trip.meetEarlier.stopName}</strong>, arrive{" "}
+              {time(trip.meetEarlier.reachStopMs)}. The {trip.meetEarlier.lineShort} gets there at{" "}
+              <strong>{time(trip.meetEarlier.busMs)}</strong>,{" "}
+              {Math.round((trip.meetEarlier.originalBusMs - trip.meetEarlier.busMs) / 60000)} min
+              before it reaches {trip.meetEarlier.originalStop}. Same bus, same arrival.{" "}
+              <span className="font-semibold text-walk underline">Show this walk on the map</span>
             </p>
           </div>
         )}
@@ -178,19 +230,23 @@ export function TripCard({
             <div className="flex items-center gap-1 font-bold text-muted-foreground">
               <Bus className="size-3.5" /> On the bus
             </div>
-            <div className="mt-0.5 font-mono font-bold tabular">{trip.busRides > 0 ? formatMinutes(trip.busSeconds) : "None"}</div>
+            <div className="mt-0.5 font-mono font-bold tabular">
+              {trip.busRides > 0 ? formatMinutes(trip.busSeconds) : "None"}
+            </div>
           </div>
           <div className="rounded-lg bg-muted px-2 py-1.5">
             <div className="flex items-center gap-1 font-bold text-muted-foreground">
               <Repeat className="size-3.5" /> Transfers
             </div>
-            <div className="mt-0.5 font-mono font-bold tabular">
-              {trip.transfers}
-            </div>
+            <div className="mt-0.5 font-mono font-bold tabular">{trip.transfers}</div>
           </div>
           <div className="rounded-lg bg-muted px-2 py-1.5">
-            <div className="flex items-center gap-1 font-bold text-muted-foreground"><Clock className="size-3.5" /> Waiting</div>
-            <div className="mt-0.5 font-mono font-bold tabular">{trip.waitSeconds > 0 ? formatMinutes(trip.waitSeconds) : "0 min"}</div>
+            <div className="flex items-center gap-1 font-bold text-muted-foreground">
+              <Clock className="size-3.5" /> Waiting
+            </div>
+            <div className="mt-0.5 font-mono font-bold tabular">
+              {trip.waitSeconds > 0 ? formatMinutes(trip.waitSeconds) : "0 min"}
+            </div>
           </div>
         </div>
       </Button>
@@ -205,7 +261,8 @@ export function TripCard({
           <MapIcon className="size-4" /> Show on map
         </Button>
       )}
-      <Button variant="ghost"
+      <Button
+        variant="ghost"
         type="button"
         onClick={() => setOpen((o) => !o)}
         className="flex h-auto w-full items-center justify-between rounded-none border-t px-4 py-2 text-xs font-semibold uppercase text-muted-foreground hover:bg-muted"
@@ -221,7 +278,12 @@ export function TripCard({
             const next = trip.segments[i + 1];
             const isLast = i === trip.segments.length - 1;
             if (s.type === "walk") {
-              const to = next?.type === "bus" ? next.fromStop : isLast ? "your destination" : "the next stop";
+              const to =
+                next?.type === "bus"
+                  ? next.fromStop
+                  : isLast
+                    ? "your destination"
+                    : "the next stop";
               return (
                 <li key={i} className="relative flex gap-3 py-2">
                   <div className="flex w-8 flex-col items-center">
@@ -232,7 +294,8 @@ export function TripCard({
                   </div>
                   <div className="flex-1 pt-1">
                     <div className="text-sm font-semibold">
-                      Walk {formatMinutes(s.seconds)} <span className="text-walk">· {formatMiles(s.meters)}</span>
+                      Walk {formatMinutes(s.seconds)}{" "}
+                      <span className="text-walk">· {formatMiles(s.meters)}</span>
                     </div>
                     <div className="text-sm text-muted-foreground">to {to}</div>
                     {s.instructions.length > 0 && (
@@ -258,27 +321,44 @@ export function TripCard({
                   >
                     <Bus className="size-4" />
                   </span>
-                  {!isLast && <span className="mt-1 w-1 flex-1 rounded-full" style={{ backgroundColor: s.color }} />}
+                  {!isLast && (
+                    <span
+                      className="mt-1 w-1 flex-1 rounded-full"
+                      style={{ backgroundColor: s.color }}
+                    />
+                  )}
                 </div>
                 <div className="flex-1 pt-1">
                   <div className="flex flex-wrap items-center gap-2 text-sm font-semibold">
                     <LineBadge seg={s} /> {s.lineName}
-                    {s.headsign && <span className="font-normal text-muted-foreground">toward {s.headsign}</span>}
+                    {s.headsign && (
+                      <span className="font-normal text-muted-foreground">toward {s.headsign}</span>
+                    )}
                   </div>
                   <div className="mt-1 text-sm">
                     Board at <strong>{s.fromStop}</strong>
-                    {s.departText && <span className="font-mono text-muted-foreground"> · {s.departText}</span>}
+                    {s.departText && (
+                      <span className="font-mono text-muted-foreground"> · {s.departText}</span>
+                    )}
                   </div>
                   <div className="text-sm">
                     Get off at <strong>{s.toStop}</strong>
-                    {s.arriveText && <span className="font-mono text-muted-foreground"> · {s.arriveText}</span>}
+                    {s.arriveText && (
+                      <span className="font-mono text-muted-foreground"> · {s.arriveText}</span>
+                    )}
                   </div>
                   <div className="text-xs text-muted-foreground">
-                    {s.stopCount} {s.stopCount === 1 ? "stop" : "stops"} · {formatMinutes(s.seconds)} ride
+                    {s.stopCount} {s.stopCount === 1 ? "stop" : "stops"} ·{" "}
+                    {formatMinutes(s.seconds)} ride
                     {s.lineUrl && (
                       <>
                         {" · "}
-                        <a href={s.lineUrl} target="_blank" rel="noreferrer" className="underline hover:text-primary">
+                        <a
+                          href={s.lineUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="underline hover:text-primary"
+                        >
                           Route map
                         </a>
                       </>

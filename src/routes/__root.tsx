@@ -83,9 +83,17 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "Route Cause: The Bus Stop Buddy — bus-first trip finder" },
-      { name: "description", content: "Find the best CATA bus routes around State College and Penn State, with walking shown honestly." },
+      {
+        name: "description",
+        content:
+          "Find the best CATA bus routes around State College and Penn State, with walking shown honestly.",
+      },
       { property: "og:title", content: "Route Cause: The Bus Stop Buddy — bus-first trip finder" },
-      { property: "og:description", content: "Find the best CATA bus routes around State College and Penn State, with walking shown honestly." },
+      {
+        property: "og:description",
+        content:
+          "Find the best CATA bus routes around State College and Penn State, with walking shown honestly.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
