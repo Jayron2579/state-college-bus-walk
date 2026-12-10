@@ -6,21 +6,40 @@ import { isCataBus } from "./trips";
 export const STATE_COLLEGE_CENTER = { lat: 40.7982, lng: -77.8599 };
 
 /** Edit all holiday and break dates here; dates refer to America/New_York, inclusive. */
+/**
+ * CATA FY 2026/27 service calendar, read from catabus.com/wp-content/uploads/Service-Calendar-2026_27.pdf
+ * (covers Aug 2026 – Jul 2027; re-check each summer). Dates are America/New_York, inclusive.
+ */
 export const SERVICE_CALENDAR = {
   holidays: [
     { date: "2026-11-26", name: "Thanksgiving Day" },
     { date: "2026-12-25", name: "Christmas Day" },
     { date: "2027-01-01", name: "New Year's Day" },
+    { date: "2027-05-31", name: "Memorial Day" },
+    { date: "2027-07-04", name: "Independence Day" },
   ],
   reducedPeriods: [
-    { start: "2026-11-23", end: "2026-11-29" },
-    { start: "2026-12-22", end: "2027-01-10" },
+    { start: "2026-11-23", end: "2026-11-29" }, // Thanksgiving week
+    { start: "2026-12-21", end: "2027-01-10" }, // Winter break
+    { start: "2027-01-18", end: "2027-01-18" }, // MLK Day
+    { start: "2027-03-08", end: "2027-03-14" }, // Spring break
+    { start: "2027-05-10", end: "2027-07-31" }, // Summer (calendar ends Jul 31)
   ],
+  /** Finals weeks: most routes normal, but express/Red Link only Mon–Tue and no Blue Loop on weekends. */
+  litePeriods: [
+    { start: "2026-12-14", end: "2026-12-20" },
+    { start: "2027-05-03", end: "2027-05-09" },
+  ],
+  earlyEnds: [{ date: "2026-12-24", note: "Christmas Eve: CATA service ends at 6:00 PM." }],
   suspendedLines: ["WL", "RL", "HU", "NE", "RC", "VE", "WE"],
+  expressLines: ["HU", "NE", "RC", "VE", "WE"],
 } as const;
 
 export const REDUCED_SERVICE_NOTICE =
-  "Reduced service this week: only the Blue Loop runs on campus; White Loop, Red Link and express routes (HU, NE, RC, VE, WE) are off.";
+  "Reduced service: White Loop, Red Link and express routes (HU, NE, RC, VE, WE) are off. Blue Loop runs about every 30 min (weekdays 7:15am–8:45pm, Sat noon–7pm); other routes end at midnight.";
+
+export const LITE_SERVICE_NOTICE =
+  "Finals-week service (Full Service Lite): express routes and Red Link run Monday–Tuesday only, and Blue Loop doesn't run on weekends.";
 
 export function serviceDate(when: Date): string {
   return new Intl.DateTimeFormat("en-CA", {
@@ -36,6 +55,8 @@ export function serviceStatus(when: Date) {
   return {
     holiday: SERVICE_CALENDAR.holidays.find((h) => h.date === date)?.name ?? null,
     reduced: SERVICE_CALENDAR.reducedPeriods.some((p) => date >= p.start && date <= p.end),
+    lite: SERVICE_CALENDAR.litePeriods.some((p) => date >= p.start && date <= p.end),
+    note: SERVICE_CALENDAR.earlyEnds.find((e) => e.date === date)?.note ?? null,
   };
 }
 
@@ -46,15 +67,34 @@ export function availableCataTrip(trip: Trip, when: Date): boolean {
     if (s.type !== "bus" || !isCataBus(s)) return true;
     const rideStatus = s.departTime ? serviceStatus(new Date(s.departTime)) : status;
     if (rideStatus.holiday) return false;
-    return (
-      !rideStatus.reduced ||
-      !(
-        (SERVICE_CALENDAR.suspendedLines as readonly string[]).includes(
-          s.lineShort.toUpperCase(),
-        ) || /white\s+loop|red\s+link/i.test(s.lineName)
-      )
-    );
+    const line = s.lineShort.toUpperCase();
+    if (rideStatus.reduced) {
+      return !(
+        (SERVICE_CALENDAR.suspendedLines as readonly string[]).includes(line) ||
+        /white\s+loop|red\s+link/i.test(s.lineName)
+      );
+    }
+    if (rideStatus.lite) {
+      const day = easternWeekday(s.departTime ? new Date(s.departTime) : when);
+      const monTue = day === 1 || day === 2;
+      const weekend = day === 0 || day === 6;
+      const express = (SERVICE_CALENDAR.expressLines as readonly string[]).includes(line);
+      const redLink = line === "RL" || /red\s+link/i.test(s.lineName);
+      const blueLoop = line === "BL" || /blue\s+loop/i.test(s.lineName);
+      if ((express || redLink) && !monTue) return false;
+      if (blueLoop && weekend) return false;
+    }
+    return true;
   });
+}
+
+/** Day of week (0 = Sunday) in State College. */
+export function easternWeekday(when: Date): number {
+  const d = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/New_York",
+    weekday: "short",
+  }).format(when);
+  return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(d);
 }
 
 export function localAutocompleteInput(input: string): string {

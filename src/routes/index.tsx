@@ -29,6 +29,7 @@ import {
   LINKS,
   tripTips,
   REDUCED_SERVICE_NOTICE,
+  LITE_SERVICE_NOTICE,
   rideshareLinks,
   ARRIVE_BUFFER_MINUTES,
   weatherAt,
@@ -370,6 +371,16 @@ function Planner() {
               <div className="border-l-4 border-accent bg-accent/15 p-3 text-sm font-bold">
                 No CATA bus service on {result.holiday}
               </div>
+            )}
+            {result.serviceNote && (
+              <p className="border-l-4 border-accent bg-accent/15 p-3 text-sm font-bold">
+                {result.serviceNote}
+              </p>
+            )}
+            {result.liteService && (
+              <p className="border-l-4 border-accent bg-accent/15 p-3 text-sm">
+                {LITE_SERVICE_NOTICE}
+              </p>
             )}
             {result.reducedService && (
               <p className="border-l-4 border-accent bg-accent/15 p-3 text-sm">

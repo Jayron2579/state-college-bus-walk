@@ -156,6 +156,10 @@ export type PlanResult = {
   searchedAt: string;
   holiday: string | null;
   reducedService: boolean;
+  /** Finals-week "Full Service Lite". */
+  liteService: boolean;
+  /** One-off schedule note for the day (e.g. early end on Christmas Eve). */
+  serviceNote: string | null;
   outsideCata: boolean;
   emptyReason: "holiday" | "outside" | "short-walk" | "no-service" | null;
 };
@@ -362,6 +366,8 @@ async function planUncached(data: PlanInput): Promise<PlanResult> {
     searchedAt: new Date().toISOString(),
     holiday: status.holiday,
     reducedService: status.reduced,
+    liteService: status.lite,
+    serviceNote: status.note,
     outsideCata,
     emptyReason: emptyTripReason(buses, walkOnly, status.holiday, outsideCata),
   };

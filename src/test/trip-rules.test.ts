@@ -193,13 +193,19 @@ describe("tested comparison regressions", () => {
       )[0]?.id,
     ).toBe("walk");
   });
-  it.each(["2026-11-23", "2026-11-29", "2026-12-22", "2027-01-10"])(
-    "6: reduced period includes %s",
-    (date) => {
-      expect(serviceStatus(new Date(`${date}T17:00:00Z`)).reduced).toBe(true);
-    },
-  );
-  it.each(["2026-11-22", "2026-11-30", "2026-12-21", "2027-01-11"])(
+  it.each([
+    "2026-11-23",
+    "2026-11-29",
+    "2026-12-21",
+    "2027-01-10",
+    "2027-01-18",
+    "2027-03-08",
+    "2027-03-14",
+    "2027-06-15",
+  ])("6: reduced period includes %s", (date) => {
+    expect(serviceStatus(new Date(`${date}T17:00:00Z`)).reduced).toBe(true);
+  });
+  it.each(["2026-11-22", "2026-11-30", "2026-12-20", "2027-01-11", "2027-03-15", "2027-05-07"])(
     "6: regular service resumes outside periods on %s",
     (date) => {
       expect(serviceStatus(new Date(`${date}T17:00:00Z`)).reduced).toBe(false);
@@ -584,5 +590,60 @@ describe("far-future buses and later-bus lists", () => {
     expect(matchNicknames("walmart").map((n) => n.label)).toEqual(
       expect.arrayContaining(["Walmart (N Atherton St)", "Walmart (Benner Pike)"]),
     );
+  });
+});
+
+describe("finals-week Full Service Lite and holidays from the CATA calendar", () => {
+  const bus = (short: string, departTime: string): Trip => ({
+    id: short,
+    totalSeconds: 900,
+    meters: 1,
+    walkSeconds: 60,
+    walkMeters: 50,
+    busSeconds: 800,
+    waitSeconds: 0,
+    busRides: 1,
+    transfers: 0,
+    free: true,
+    fareText: "Free",
+    laterDepartures: [],
+    segments: [
+      {
+        type: "bus",
+        seconds: 600,
+        meters: 1,
+        polyline: [],
+        lineShort: short,
+        lineName: short,
+        color: "#000",
+        textColor: "#fff",
+        headsign: "",
+        fromStop: "A",
+        toStop: "B",
+        stopCount: 3,
+        departTime,
+        agencies: ["CATA"],
+      },
+    ],
+  });
+  it("Dec 14 (Mon) runs express; Dec 16 (Wed) doesn't; Blue Loop off on Sat Dec 19", () => {
+    expect(serviceStatus(new Date("2026-12-16T17:00:00Z")).lite).toBe(true);
+    expect(
+      availableCataTrip(bus("VE", "2026-12-14T17:00:00Z"), new Date("2026-12-14T17:00:00Z")),
+    ).toBe(true);
+    expect(
+      availableCataTrip(bus("VE", "2026-12-16T17:00:00Z"), new Date("2026-12-16T17:00:00Z")),
+    ).toBe(false);
+    expect(
+      availableCataTrip(bus("BL", "2026-12-19T17:00:00Z"), new Date("2026-12-19T17:00:00Z")),
+    ).toBe(false);
+    expect(
+      availableCataTrip(bus("WL", "2026-12-19T17:00:00Z"), new Date("2026-12-19T17:00:00Z")),
+    ).toBe(true);
+  });
+  it("Memorial Day and July 4th 2027 have no service; Christmas Eve ends early", () => {
+    expect(serviceStatus(new Date("2027-05-31T17:00:00Z")).holiday).toBe("Memorial Day");
+    expect(serviceStatus(new Date("2027-07-04T17:00:00Z")).holiday).toBe("Independence Day");
+    expect(serviceStatus(new Date("2026-12-24T17:00:00Z")).note).toContain("6:00 PM");
   });
 });
