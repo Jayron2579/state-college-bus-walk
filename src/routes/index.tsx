@@ -480,14 +480,14 @@ function Planner() {
               )}
             {result.nextBusMs && !result.serviceOver && (
               <p className="text-xs text-muted-foreground">
-                Bus options leaving after{" "}
+                The next bus option (
                 {new Date(result.nextBusMs).toLocaleString("en-US", {
                   timeZone: "America/New_York",
                   weekday: "short",
                   hour: "numeric",
                   minute: "2-digit",
-                })}{" "}
-               ) is hours away, so it's hidden.
+                })}
+                ) is hours away, so it&apos;s hidden.
               </p>
             )}
             {result.trips.map((t, i) => (
