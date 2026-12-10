@@ -487,7 +487,7 @@ function Planner() {
                   hour: "numeric",
                   minute: "2-digit",
                 })}{" "}
-                are hidden, since they're hours away.
+               ) is hours away, so it's hidden.
               </p>
             )}
             {result.trips.map((t, i) => (
