@@ -265,11 +265,11 @@ export function compareOptions(
   const walkEligible =
     !!walking &&
     !!walk &&
+    walk.seconds <= MAX_RECOMMENDED_WALK_SECONDS &&
     (!fastestBus ||
-      (walk.seconds <= MAX_RECOMMENDED_WALK_SECONDS &&
-        (opts.badWeather
-          ? walk.seconds < fastestBus.totalSeconds
-          : walkingIsFaster(fastestBus, walk))));
+      (opts.badWeather
+        ? walk.seconds < fastestBus.totalSeconds
+        : walkingIsFaster(fastestBus, walk)));
   // A long walk lost its "Recommended": hand it to the bus only if the bus is close behind (≤15 min).
   // If every bus is far worse than a 40+ minute walk, recommend nothing — the UI points to a ride instead.
   const busCloseBehind =

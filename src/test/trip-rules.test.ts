@@ -505,9 +505,11 @@ describe("walk recommendations: length cap and weather", () => {
     );
     expect(out.some((x) => x.labels?.includes("Recommended"))).toBe(false);
   });
-  it("with no bus at all, the walk is still Recommended", () => {
-    const out = compareOptions([], { seconds: 3000, meters: 4000, polyline: "" }, ref);
-    expect(out[0]?.labels).toContain("Recommended");
+  it("with no bus at all, a walk up to 40 min is Recommended, a longer one isn't", () => {
+    const short = compareOptions([], { seconds: 1800, meters: 2400, polyline: "" }, ref);
+    expect(short[0]?.labels).toContain("Recommended");
+    const long = compareOptions([], { seconds: 6800, meters: 9000, polyline: "" }, ref);
+    expect(long[0]?.labels).not.toContain("Recommended");
   });
   it("in bad weather, a walk 2 min slower than the bus loses", () => {
     const walk = { seconds: 720, meters: 900, polyline: "" };
