@@ -434,7 +434,16 @@ function Planner() {
                         .{" "}
                       </>
                     ) : null}
-                    Penn State's Ride Smart by Lyft credits (downtown → campus residence areas),{" "}
+                    Penn State's{" "}
+                    <a
+                      className="underline"
+                      href={LINKS.lyftPrograms}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Ride Smart by Lyft
+                    </a>{" "}
+                    ($10 credits, downtown → campus, 2–7 a.m.),{" "}
                     <a className="underline" href={LINKS.catago} target="_blank" rel="noreferrer">
                       CATAGO!
                     </a>

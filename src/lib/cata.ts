@@ -351,6 +351,7 @@ export const LINKS = {
   home: "https://catabus.com/",
   gameDay: "https://catabus.com/services-schedules/catabus/game-day-shuttle/",
   catago: "https://catabus.com/services-schedules/catago/",
+  lyftPrograms: "https://transportation.psu.edu/lyft-programs",
   tokenTransit: "https://tokentransit.com/",
 };
 
@@ -417,7 +418,7 @@ export function tripTips(input: {
         weekend && !(hour >= 22 || hour < 6)
           ? "Weekend schedules are lighter"
           : "Late night — check the last bus",
-      body: "Loop hours drop and some routes are part-time. If service has ended, Penn State's Ride Smart by Lyft credits (downtown → campus residence areas), CATAGO!, or Uber/Lyft can help — check current terms.",
+      body: "Loop hours drop and some routes are part-time. If service has ended, Penn State's Ride Smart by Lyft gives University Park students $10 ride credits from downtown to campus between 2 and 7 a.m.; CATAGO! or Uber/Lyft also work. Check current terms in the Lyft app.",
       href: LINKS.alerts,
     });
   }
@@ -437,7 +438,8 @@ export function tripTips(input: {
       id: "hospital",
       tone: "info",
       title: "Hospital options",
-      body: "CATAGO! (on-demand, book in the CATAGO! app) has hospital service to Mount Nittany Medical Center. Penn State also has a Medical Center Lyft program for eligible students.",
+      body: "CATA's Demand Response hospital service runs weekdays 7 a.m.–8 p.m. (book by 5 p.m. the day before at 814-238-6100) and is free for Penn State students on trips to or from campus. Penn State's Medical Center Lyft Program also gives students up to four $20 ride credits per semester (7 a.m.–8 p.m.).",
+      href: LINKS.lyftPrograms,
     });
   }
 
