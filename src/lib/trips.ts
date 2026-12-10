@@ -187,7 +187,14 @@ export function compareOptions(buses: Trip[], walk: WalkOnly, ref: TimeRef, opts
   // (then it has to be strictly faster). With no bus at all, the walk is still the answer.
   const walkEligible = !!walking && !!walk && (!fastestBus || (walk.seconds <= MAX_RECOMMENDED_WALK_SECONDS &&
     (opts.badWeather ? walk.seconds < fastestBus.totalSeconds : walkingIsFaster(fastestBus, walk))));
-  const recommended = walkEligible ? walking : fastest?.busRides === 0 ? (fastestBus ?? fastest) : fastest;
+  // A long walk lost its "Recommended": hand it to the bus only if the bus is close behind (≤15 min).
+  // If every bus is far worse than a 40+ minute walk, recommend nothing — the UI points to a ride instead.
+  const busCloseBehind = !!fastestBus && !!walking && tripScore(fastestBus, ref) - tripScore(walking, ref) <= 15 * 60;
+  const recommended = walkEligible
+    ? walking
+    : fastest?.busRides === 0
+      ? (busCloseBehind ? fastestBus : undefined)
+      : fastest;
   const minTransfers = Math.min(...buses.map((t) => t.transfers));
   // Only label "Fewest transfers" when bus options actually differ in transfers.
   const transfersDiffer = new Set(buses.map((t) => t.transfers)).size > 1;

@@ -328,6 +328,12 @@ function Planner() {
                 <p className="mt-1 text-muted-foreground">Check <a className="underline" href={LINKS.alerts} target="_blank" rel="noreferrer">CATA rider alerts</a> or try another time. CATAGO! or Penn State’s Ride Smart by Lyft may be alternatives.</p>
               </div>
             )}
+            {result.trips.length > 0 && !result.trips.some((t) => t.labels?.includes("Recommended")) && (
+              <p className="border-l-4 border-accent bg-accent/15 p-3 text-sm">
+                <strong>No great bus or walking option for this trip.</strong>{" "}
+                {result.rideshare.driveSeconds ? `It's about a ${formatMinutes(result.rideshare.driveSeconds)} drive. ` : ""}Uber or Lyft (below) is probably your best bet.
+              </p>
+            )}
             {result.trips.map((t, i) => (
               <TripCard
                 key={t.id}

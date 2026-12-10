@@ -271,10 +271,13 @@ describe("walk recommendations: length cap and weather", () => {
   const busTrip = (secs: number): Trip => ({ id: "bus", totalSeconds: secs, meters: 1, walkSeconds: 300, walkMeters: 400,
     busSeconds: secs - 300, waitSeconds: 0, busRides: 1, transfers: 0, free: true, fareText: "Free", laterDepartures: [], segments: [],
     startMs: ref.refMs, endMs: ref.refMs + secs * 1000 });
-  it("a 2-hour walk is never Recommended over a bus, even if it arrives sooner", () => {
-    const out = compareOptions([busTrip(8000)], { seconds: 7000, meters: 8500, polyline: "" }, ref);
-    expect(out[0]?.id).toBe("bus");
-    expect(out[0]?.labels).toContain("Recommended");
+  it("a 45-minute walk hands Recommended to a bus that's only a little slower", () => {
+    const out = compareOptions([busTrip(2800)], { seconds: 2700, meters: 3500, polyline: "" }, ref);
+    expect(out.find((x) => x.id === "bus")?.labels).toContain("Recommended");
+  });
+  it("if every bus is far worse than a long walk, nothing is Recommended", () => {
+    const out = compareOptions([busTrip(80000)], { seconds: 6800, meters: 8500, polyline: "" }, ref);
+    expect(out.some((x) => x.labels?.includes("Recommended"))).toBe(false);
   });
   it("with no bus at all, the walk is still Recommended", () => {
     const out = compareOptions([], { seconds: 3000, meters: 4000, polyline: "" }, ref);
