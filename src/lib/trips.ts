@@ -126,6 +126,25 @@ export function rankTrips<T extends Rankable>(trips: T[], ref?: TimeRef): T[] {
   });
 }
 
+/** "Later buses" only lists runs within this long after the shown one. */
+export const LATER_BUS_WINDOW_MS = 3 * 60 * 60 * 1000;
+/** Bus options that don't leave within this long are collapsed into a "next bus" note. */
+export const FAR_FUTURE_MS = 3 * 60 * 60 * 1000;
+
+/**
+ * Drop bus options that don't leave for hours when something sooner exists (a nearer bus or walking).
+ * If nothing sooner exists, keep only the earliest far one. Returns the earliest dropped start time.
+ */
+export function trimFarFuture(buses: Trip[], requestedMs: number, hasWalk: boolean): { buses: Trip[]; nextBusMs?: number } {
+  const far = (t: Trip) => t.startMs != null && t.startMs - requestedMs > FAR_FUTURE_MS;
+  const near = buses.filter((t) => !far(t));
+  const farOnes = buses.filter(far).sort((a, b) => (a.startMs ?? 0) - (b.startMs ?? 0));
+  if (!farOnes.length) return { buses };
+  const nextBusMs = farOnes[0]?.startMs;
+  if (near.length || hasWalk) return { buses: near, ...(nextBusMs != null ? { nextBusMs } : {}) };
+  return { buses: farOnes.slice(0, 1) };
+}
+
 /** Same buses between the same stops, ignoring departure time. */
 export function routeKey(t: Trip): string {
   return t.segments
@@ -150,7 +169,8 @@ export function groupByRoute(ranked: Trip[]): Trip[] {
     if (!lead) throw new Error("Empty route group");
     const leadStart = lead.startMs ?? 0;
     const later = rest
-      .filter((t) => (t.startMs ?? 0) > leadStart && t.departText)
+      // Same evening only: a next-morning run isn't a "later bus" for this trip.
+      .filter((t) => (t.startMs ?? 0) > leadStart && (t.startMs ?? 0) - leadStart <= LATER_BUS_WINDOW_MS && t.departText)
       .sort((a, b) => (a.startMs ?? 0) - (b.startMs ?? 0))
       .map((t) => t.departText as string);
     return { ...lead, laterDepartures: [...new Set(later)].slice(0, 3) };

@@ -9,7 +9,18 @@ function cssVar(name: string, fallback: string) {
   return v || fallback;
 }
 
-export default function TripMap({ trip, walkOnly, showWalkOnly }: { trip?: Trip | undefined; walkOnly?: WalkOnly | undefined; showWalkOnly?: boolean }) {
+export default function TripMap({
+  trip,
+  walkOnly,
+  showWalkOnly,
+  focusMeet,
+}: {
+  trip?: Trip | undefined;
+  walkOnly?: WalkOnly | undefined;
+  showWalkOnly?: boolean;
+  /** Zoom in on the "meet the bus one stop back" walk. Changes value each time it's requested. */
+  focusMeet?: number;
+}) {
   const el = useRef<HTMLDivElement>(null);
   const mapRef = useRef<google.maps.Map | null>(null);
   const overlays = useRef<(google.maps.Polyline | google.maps.Marker)[]>([]);
@@ -108,10 +119,14 @@ export default function TripMap({ trip, walkOnly, showWalkOnly }: { trip?: Trip 
 
     // Optional "meet the bus one stop back" walk, in the accent color.
     const meet = !showWalkOnly ? trip?.meetEarlier : undefined;
+    const meetBounds = new google.maps.LatLngBounds();
     if (meet?.walkPolyline) {
       const accent = cssVar("--accent", "#f5b82e");
       const path = decodePolyline(meet.walkPolyline);
-      path.forEach((p) => bounds.extend(p));
+      path.forEach((p) => {
+        bounds.extend(p);
+        meetBounds.extend(p);
+      });
       overlays.current.push(
         new google.maps.Polyline({
           map,
@@ -135,8 +150,9 @@ export default function TripMap({ trip, walkOnly, showWalkOnly }: { trip?: Trip 
 
     if (first) overlays.current.push(new google.maps.Marker({ map, position: first, title: "Start", label: { text: "A", color: "#ffffff", fontWeight: "700" } }));
     if (last) overlays.current.push(new google.maps.Marker({ map, position: last, title: "Destination", label: { text: "B", color: "#ffffff", fontWeight: "700" } }));
-    if (!bounds.isEmpty()) map.fitBounds(bounds, 48);
-  }, [ready, trip, walkOnly, showWalkOnly]);
+    if (focusMeet && !meetBounds.isEmpty()) map.fitBounds(meetBounds, 64);
+    else if (!bounds.isEmpty()) map.fitBounds(bounds, 48);
+  }, [ready, trip, walkOnly, showWalkOnly, focusMeet]);
 
   return (
     <div className="relative h-full w-full overflow-hidden rounded-2xl border bg-muted">

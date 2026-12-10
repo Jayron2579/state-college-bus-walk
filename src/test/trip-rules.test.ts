@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { rankTrips, tripFare, walkingIsFaster, normalizeRoute, isFreeLine, anchorTrip, compareOptions, markServiceArea, outsideCentreCounty, emptyTripReason, sameRunEarlier, canMeetEarlier, isLastRun, serviceOverTonight, type Trip, type BusSegment } from "@/lib/trips";
-import { tripTips, availableCataTrip, serviceStatus, localAutocompleteInput, rideshareLinks, weatherVerdict } from "@/lib/cata";
+import { rankTrips, tripFare, walkingIsFaster, normalizeRoute, isFreeLine, anchorTrip, compareOptions, markServiceArea, outsideCentreCounty, emptyTripReason, sameRunEarlier, canMeetEarlier, isLastRun, serviceOverTonight, trimFarFuture, groupByRoute, type Trip, type BusSegment } from "@/lib/trips";
+import { tripTips, availableCataTrip, serviceStatus, localAutocompleteInput, rideshareLinks, weatherVerdict, findNickname, matchNicknames } from "@/lib/cata";
 
 const base = { transfers: 0, walkSeconds: 0, busRides: 1, free: true };
 
@@ -292,5 +292,32 @@ describe("walk recommendations: length cap and weather", () => {
     expect(weatherVerdict({ tempF: 30, code: 73, precipMm: 0.5 })).toMatchObject({ bad: true, summary: "snow" });
     expect(weatherVerdict({ tempF: 20, code: 0, precipMm: 0 }).bad).toBe(true);
     expect(weatherVerdict({ tempF: 45, code: 2, precipMm: 0 }).bad).toBe(false);
+  });
+});
+
+describe("far-future buses and later-bus lists", () => {
+  const req = Date.parse("2026-12-10T02:45:00Z");
+  const t = (id: string, startMs: number): Trip => ({ id, totalSeconds: 900, meters: 1, walkSeconds: 60, walkMeters: 50,
+    busSeconds: 800, waitSeconds: 0, busRides: 1, transfers: 0, free: true, fareText: "Free", laterDepartures: [], segments: [],
+    startMs, endMs: startMs + 900_000, departText: new Date(startMs).toISOString() });
+  it("hides bus options 3+ hours away when walking or a sooner bus exists", () => {
+    const out = trimFarFuture([t("soon", req + 600_000), t("tomorrow", req + 22 * 3600_000)], req, false);
+    expect(out.buses.map((b) => b.id)).toEqual(["soon"]);
+    expect(out.nextBusMs).toBe(req + 22 * 3600_000);
+    expect(trimFarFuture([t("tomorrow", req + 22 * 3600_000)], req, true).buses).toHaveLength(0);
+  });
+  it("keeps just the earliest far bus when there is nothing sooner", () => {
+    const out = trimFarFuture([t("b", req + 9 * 3600_000), t("a", req + 8 * 3600_000)], req, false);
+    expect(out.buses.map((b) => b.id)).toEqual(["a"]);
+  });
+  it("doesn't list a next-morning run as a later bus", () => {
+    const route = (id: string, startMs: number): Trip => ({ ...t(id, startMs), segments: [{ type: "bus", seconds: 600, meters: 1, polyline: [],
+      lineShort: "V", lineName: "Vairo", color: "#000", textColor: "#fff", headsign: "", fromStop: "A", toStop: "B", stopCount: 3 }] });
+    const grouped = groupByRoute([route("tonight", req), route("in-30", req + 1800_000), route("morning", req + 9 * 3600_000)]);
+    expect(grouped[0]?.laterDepartures).toHaveLength(1);
+  });
+  it("walmart nickname points at North Atherton, and both stores show when typing it", () => {
+    expect(findNickname("walmart")?.label).toContain("N Atherton");
+    expect(matchNicknames("walmart").map((n) => n.label)).toEqual(expect.arrayContaining(["Walmart (N Atherton St)", "Walmart (Benner Pike)"]));
   });
 });

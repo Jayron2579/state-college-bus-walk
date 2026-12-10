@@ -53,6 +53,7 @@ export function TripCard({
   selected,
   onSelect,
   onShowMap,
+  onFocusMeet,
 }: {
   trip: Trip;
   rank: number;
@@ -60,6 +61,8 @@ export function TripCard({
   onSelect: () => void;
   /** Phones: the map sits below every card, so offer a jump to it. */
   onShowMap?: () => void;
+  /** Zoom the map to the "meet it one stop back" walk. */
+  onFocusMeet?: () => void;
 }) {
   const [open, setOpen] = useState(rank === 0);
 
@@ -126,14 +129,28 @@ export function TripCard({
         )}
 
         {trip.meetEarlier && (
-          <div className="mt-2 rounded-lg border border-walk/40 bg-walk-soft p-2 text-xs text-walk">
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={(e) => {
+              e.stopPropagation();
+              onFocusMeet?.();
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.stopPropagation();
+                onFocusMeet?.();
+              }
+            }}
+            className="mt-2 cursor-pointer rounded-lg border border-walk/40 bg-walk-soft p-2 text-xs text-walk hover:border-walk"
+          >
             <div className="flex items-center gap-1.5 font-bold">
               <Undo2 className="size-3.5" /> Skip the wait: meet the bus one stop back
             </div>
             <p className="mt-0.5 text-foreground">
               Leave at <strong>{time(trip.meetEarlier.leaveMs)}</strong>, walk {formatMinutes(trip.meetEarlier.walkSeconds)} ({formatMiles(trip.meetEarlier.walkMeters)}) to{" "}
               <strong>{trip.meetEarlier.stopName}</strong>, arrive {time(trip.meetEarlier.reachStopMs)}. The {trip.meetEarlier.lineShort} gets there at{" "}
-              <strong>{time(trip.meetEarlier.busMs)}</strong>, {Math.round((trip.meetEarlier.originalBusMs - trip.meetEarlier.busMs) / 60000)} min before it reaches {trip.meetEarlier.originalStop}. Same bus, same arrival. (Dashed gold line on the map.)
+              <strong>{time(trip.meetEarlier.busMs)}</strong>, {Math.round((trip.meetEarlier.originalBusMs - trip.meetEarlier.busMs) / 60000)} min before it reaches {trip.meetEarlier.originalStop}. Same bus, same arrival. <span className="font-semibold text-walk underline">Show this walk on the map</span>
             </p>
           </div>
         )}

@@ -148,6 +148,7 @@ function Planner() {
   const [result, setResult] = useState<PlanResult | null>(null);
   const [searchedFor, setSearchedFor] = useState<{ o: string; d: string; when: Date; deadline: Date | null } | null>(null);
   const [selected, setSelected] = useState(0);
+  const [focusMeet, setFocusMeet] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -175,6 +176,7 @@ function Planner() {
       setResult(r);
       setSearchedFor({ o: origin.label, d: destination.label, when, deadline: timing === "arrive" && buffer ? chosen : null });
       setSelected(0);
+      setFocusMeet(0);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong finding trips.");
     } finally {
@@ -334,13 +336,26 @@ function Planner() {
                 {result.rideshare.driveSeconds ? `It's about a ${formatMinutes(result.rideshare.driveSeconds)} drive. ` : ""}Uber or Lyft (below) is probably your best bet.
               </p>
             )}
+            {result.nextBusMs && !result.serviceOver && (
+              <p className="text-xs text-muted-foreground">
+                Bus options leaving after {new Date(result.nextBusMs).toLocaleString("en-US", { timeZone: "America/New_York", weekday: "short", hour: "numeric", minute: "2-digit" })} are hidden, since they're hours away.
+              </p>
+            )}
             {result.trips.map((t, i) => (
               <TripCard
                 key={t.id}
                 trip={t}
                 rank={i}
                 selected={selected === i}
-                onSelect={() => setSelected(i)}
+                onSelect={() => {
+                  setSelected(i);
+                  setFocusMeet(0);
+                }}
+                onFocusMeet={() => {
+                  setSelected(i);
+                  setFocusMeet(Date.now());
+                  if (window.innerWidth < 1024) document.getElementById("trip-map")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                }}
                 onShowMap={() => {
                   setSelected(i);
                   document.getElementById("trip-map")?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -412,7 +427,7 @@ function Planner() {
       <div id="trip-map" className="relative h-[70vh] scroll-mt-3 lg:sticky lg:top-6 lg:h-[calc(100vh-7rem)]">
         <ClientOnly fallback={<div className="h-full w-full rounded-2xl border bg-muted" />}>
           <Suspense fallback={<div className="h-full w-full rounded-2xl border bg-muted" />}>
-            <TripMap trip={selectedTrip} walkOnly={result?.walkOnly} showWalkOnly={showWalk} />
+            <TripMap trip={selectedTrip} walkOnly={result?.walkOnly} showWalkOnly={showWalk} focusMeet={focusMeet} />
           </Suspense>
         </ClientOnly>
         {result && (

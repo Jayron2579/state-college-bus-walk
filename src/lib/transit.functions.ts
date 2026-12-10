@@ -13,6 +13,7 @@ import {
   normalizeRoute,
   parseDuration,
   rankTrips,
+  trimFarFuture,
   sameRunEarlier,
   canMeetEarlier,
   isEvening,
@@ -124,6 +125,8 @@ export type PlanResult = {
   rideshare: { pickup?: LatLng | undefined; dropoff?: LatLng | undefined; driveSeconds?: number | undefined };
   /** Weather at trip time in State College (null if the forecast is unavailable). */
   weather: Weather | null;
+  /** First bus option that was hidden for leaving hours from now. */
+  nextBusMs?: number | undefined;
   /** Late night with no bus for hours. */
   serviceOver: { nextBusMs?: number | undefined } | null;
   walkOnly: WalkOnly;
@@ -171,6 +174,28 @@ export const planTrip = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ data }): Promise<PlanResult> => {
+    // Repeat searches (same places, same minute) reuse the last answer instead of ~15 billable Maps calls.
+    const cacheKey = JSON.stringify([waypoint(data.origin), waypoint(data.destination), data.timing,
+      data.time ? Math.floor(Date.parse(data.time) / 60_000) : Math.floor(Date.now() / 60_000), data.weather?.bad ?? null]);
+    const hit = planCache.get(cacheKey);
+    if (hit && hit.expires > Date.now()) return hit.result;
+    const result = await planUncached(data);
+    if (planCache.size >= 50) planCache.clear();
+    planCache.set(cacheKey, { result, expires: Date.now() + 5 * 60_000 });
+    return result;
+  });
+
+const planCache = new Map<string, { result: PlanResult; expires: number }>();
+
+type PlanInput = {
+  origin: PlaceRef;
+  destination: PlaceRef;
+  timing: "now" | "depart" | "arrive";
+  time?: string | undefined;
+  weather?: Weather | null | undefined;
+};
+
+async function planUncached(data: PlanInput): Promise<PlanResult> {
     const requestedMs = data.time ? Date.parse(data.time) : Date.now();
     const status = serviceStatus(new Date(requestedMs));
     const base = {
@@ -217,7 +242,7 @@ export const planTrip = createServerFn({ method: "POST" })
         .filter((t) => ref.mode !== "depart" || t.startMs == null || t.startMs >= requestedMs),
       ref,
     );
-    const buses = groupByRoute(ranked).map((t) => anchorTrip(t, ref));
+    const grouped = groupByRoute(ranked).map((t) => anchorTrip(t, ref));
 
     const w = (walk as { routes?: { duration?: string; distanceMeters?: number; polyline?: { encodedPolyline?: string } }[] })
       .routes?.[0];
@@ -225,6 +250,9 @@ export const planTrip = createServerFn({ method: "POST" })
       ? { seconds: parseDuration(w.duration), meters: w.distanceMeters ?? 0, polyline: w.polyline?.encodedPolyline ?? "" }
       : null;
 
+    // Hide bus options hours away when walking or a sooner bus exists (depart mode only).
+    const trimmed = ref.mode === "depart" ? trimFarFuture(grouped, requestedMs, !!walkOnly) : { buses: grouped };
+    const buses = trimmed.buses;
     const outsideCata = outsideCentreCounty(county) || buses.some((t) => t.outsideCata);
     const weather = await weatherP;
     let trips = compareOptions(buses, walkOnly, ref, { badWeather: weather?.bad ?? false });
@@ -236,7 +264,7 @@ export const planTrip = createServerFn({ method: "POST" })
       driveSeconds: d?.duration ? parseDuration(d.duration) : undefined,
     };
 
-    const firstBusStart = buses.map((t) => t.startMs).filter((x): x is number => x != null).sort((a, b) => a - b)[0];
+    const firstBusStart = grouped.map((t) => t.startMs).filter((x): x is number => x != null).sort((a, b) => a - b)[0];
     const serviceOver = ref.mode === "depart" && !status.holiday && serviceOverTonight(requestedMs, firstBusStart)
       ? { nextBusMs: firstBusStart }
       : null;
@@ -246,9 +274,9 @@ export const planTrip = createServerFn({ method: "POST" })
       trips = await addMeetEarlier(trips, base, requestedMs);
     }
 
-    return { trips, walkOnly, rideshare, serviceOver, weather, searchedAt: new Date().toISOString(), holiday: status.holiday,
+    return { trips, walkOnly, rideshare, serviceOver, weather, nextBusMs: trimmed.nextBusMs, searchedAt: new Date().toISOString(), holiday: status.holiday,
       reducedService: status.reduced, outsideCata, emptyReason: emptyTripReason(buses, walkOnly, status.holiday, outsideCata) };
-  });
+}
 
 type GLatLng = { latLng?: { latitude: number; longitude: number } };
 type DriveRoute = { duration?: string; legs?: { startLocation?: GLatLng; endLocation?: GLatLng }[] };
