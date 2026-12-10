@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Bus, ChevronDown, Footprints, Repeat, Clock } from "lucide-react";
+import { Bus, ChevronDown, Footprints, Repeat, Clock, Moon, Undo2 } from "lucide-react";
 import { formatMiles, formatMinutes, type BusSegment, type Trip } from "@/lib/trips";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,8 @@ function LineBadge({ seg, className }: { seg: BusSegment; className?: string }) 
 }
 
 const clock = (ms: number) => new Date(ms).toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+
+const time = (ms: number) => new Date(ms).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" });
 
 /** One-line summary following the playbook: route, board at, get off at, walk. */
 function headline(trip: Trip) {
@@ -114,6 +116,25 @@ export function TripCard({
 
         <p className="mt-3 text-sm font-medium leading-snug">{headline(trip)}</p>
 
+        {trip.lastBus && (
+          <p className="mt-2 flex items-center gap-1.5 rounded-md bg-accent/20 px-2 py-1 text-xs font-bold">
+            <Moon className="size-3.5" /> Last {trip.segments.find((s): s is BusSegment => s.type === "bus")?.lineName ?? "bus"} tonight. Don't miss it.
+          </p>
+        )}
+
+        {trip.meetEarlier && (
+          <div className="mt-2 rounded-lg border border-walk/40 bg-walk-soft p-2 text-xs text-walk">
+            <div className="flex items-center gap-1.5 font-bold">
+              <Undo2 className="size-3.5" /> Skip the wait: meet the bus one stop back
+            </div>
+            <p className="mt-0.5 text-foreground">
+              Leave at <strong>{time(trip.meetEarlier.leaveMs)}</strong>, walk {formatMinutes(trip.meetEarlier.walkSeconds)} ({formatMiles(trip.meetEarlier.walkMeters)}) to{" "}
+              <strong>{trip.meetEarlier.stopName}</strong>, arrive {time(trip.meetEarlier.reachStopMs)}. The {trip.meetEarlier.lineShort} gets there at{" "}
+              <strong>{time(trip.meetEarlier.busMs)}</strong>, {Math.round((trip.meetEarlier.originalBusMs - trip.meetEarlier.busMs) / 60000)} min before it reaches {trip.meetEarlier.originalStop}. Same bus, same arrival.
+            </p>
+          </div>
+        )}
+
         {trip.laterDepartures.length > 0 && (
           <p className="mt-1 font-mono text-xs text-muted-foreground">
             Later buses: {trip.laterDepartures.join(", ")}
@@ -137,7 +158,7 @@ export function TripCard({
             <div className="flex items-center gap-1 font-bold text-muted-foreground">
               <Bus className="size-3.5" /> On the bus
             </div>
-            <div className="mt-0.5 font-mono font-bold tabular">{formatMinutes(trip.busSeconds)}</div>
+            <div className="mt-0.5 font-mono font-bold tabular">{trip.busRides > 0 ? formatMinutes(trip.busSeconds) : "None"}</div>
           </div>
           <div className="rounded-lg bg-muted px-2 py-1.5">
             <div className="flex items-center gap-1 font-bold text-muted-foreground">

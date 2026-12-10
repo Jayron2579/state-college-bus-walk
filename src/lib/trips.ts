@@ -49,6 +49,10 @@ export type Trip = {
   fareText: string;
   outsideCata?: boolean;
   labels?: ComparisonLabel[];
+  /** Set when this is the last scheduled run of its first bus tonight. */
+  lastBus?: boolean;
+  /** Optional suggestion: instead of waiting, walk back to the previous stop and meet the same bus there. */
+  meetEarlier?: MeetEarlier | undefined;
   departText?: string | undefined;
   arriveText?: string | undefined;
   /** When you need to leave your starting point (ms since epoch), including the walk to the stop. */
@@ -179,6 +183,8 @@ export function compareOptions(buses: Trip[], walk: WalkOnly, ref: TimeRef): Tri
   const walking = ranked.find((t) => t.busRides === 0);
   const recommended = walking && walkingIsFaster(fastestBus, walk) ? walking : fastest;
   const minTransfers = Math.min(...buses.map((t) => t.transfers));
+  // Only label "Fewest transfers" when bus options actually differ in transfers.
+  const transfersDiffer = new Set(buses.map((t) => t.transfers)).size > 1;
   const minWalk = Math.min(...options.map((t) => t.walkSeconds));
   const knownFares = options.filter((t) => !t.outsideCata);
   const hasFree = knownFares.some((t) => t.free);
@@ -188,7 +194,7 @@ export function compareOptions(buses: Trip[], walk: WalkOnly, ref: TimeRef): Tri
     if (t.id === fastest?.id) labels.push("Fastest overall");
     if (t.id === fastestBus?.id) labels.push("Fastest bus");
     if (!t.busRides) labels.push("Walk only");
-    if (t.busRides && t.transfers === minTransfers) labels.push("Fewest transfers");
+    if (t.busRides && transfersDiffer && t.transfers === minTransfers) labels.push("Fewest transfers");
     if (t.walkSeconds === minWalk) labels.push("Least walking");
     if (!t.outsideCata && (t.free || !hasFree)) labels.push("Cheapest");
     return { ...t, labels };
@@ -375,6 +381,86 @@ export function dedupeTrips(trips: Trip[]): Trip[] {
     seen.add(k);
     return true;
   });
+}
+
+// ---------- Meet the bus at the previous stop ----------
+
+export type MeetEarlier = {
+  lineShort: string;
+  lineName: string;
+  /** Stop the planner originally boarded at, and when the bus gets there. */
+  originalStop: string;
+  originalBusMs: number;
+  /** The earlier (upstream) stop on the same bus run. */
+  stopName: string;
+  stopLocation?: LatLng | undefined;
+  /** Leave your start by this time (ms). */
+  leaveMs: number;
+  /** When you'd reach the earlier stop. */
+  reachStopMs: number;
+  /** Scheduled bus time at the earlier stop. */
+  busMs: number;
+  walkSeconds: number;
+  walkMeters: number;
+};
+
+/** Reach the earlier stop at least this long before the bus. */
+export const MEET_EARLIER_MARGIN_SECONDS = 3 * 60;
+/** Only suggest it when you'd otherwise wait around at least this long. */
+export const MEET_EARLIER_MIN_WAIT_SECONDS = 5 * 60;
+
+export function metersBetween(a: LatLng, b: LatLng): number {
+  const R = 6371000;
+  const rad = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * rad;
+  const dLng = (b.lng - a.lng) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+const ms = (iso: string | undefined) => (iso ? Date.parse(iso) : NaN);
+
+/**
+ * Is `candidate` the same bus run as `original`, boarded at an earlier stop?
+ * Same line, departs 1–20 min earlier, and reaches the same drop-off stop at the same time.
+ */
+export function sameRunEarlier(original: BusSegment, candidate: BusSegment): boolean {
+  if (original.lineShort.toUpperCase() !== candidate.lineShort.toUpperCase()) return false;
+  if (candidate.fromStop === original.fromStop) return false;
+  const lead = ms(original.departTime) - ms(candidate.departTime);
+  if (!(lead >= 60_000 && lead <= 20 * 60_000)) return false;
+  if (candidate.toStop !== original.toStop) return false;
+  return Math.abs(ms(candidate.arriveTime) - ms(original.arriveTime)) <= 60_000;
+}
+
+/** Can you leave at leaveMs, walk walkSeconds, and still beat the bus by the safety margin? */
+export function canMeetEarlier(leaveMs: number, walkSeconds: number, busMs: number): boolean {
+  return leaveMs + walkSeconds * 1000 <= busMs - MEET_EARLIER_MARGIN_SECONDS * 1000;
+}
+
+// ---------- Last bus of the night ----------
+
+/** Hour (0-23) in State College. */
+export function easternHour(t: number): number {
+  return Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }).format(t));
+}
+
+/** Evening departures worth checking for a "last bus" warning. */
+export function isEvening(t: number): boolean {
+  const h = easternHour(t);
+  return h >= 19 || h < 4;
+}
+
+/** No later run of the same bus within 2 hours (or none at all) → last one tonight. */
+export function isLastRun(departMs: number, nextDepartMs: number | undefined): boolean {
+  return nextDepartMs == null || nextDepartMs - departMs > 2 * 60 * 60 * 1000;
+}
+
+/** Late at night and the first bus is 3+ hours away → service is over for tonight. */
+export function serviceOverTonight(requestedMs: number, firstBusStartMs: number | undefined): boolean {
+  const h = easternHour(requestedMs);
+  if (!(h >= 21 || h < 5)) return false;
+  return firstBusStartMs == null || firstBusStartMs - requestedMs > 3 * 60 * 60 * 1000;
 }
 
 // ---------- Formatting ----------

@@ -65,6 +65,14 @@ export const NICKNAMES: { names: string[]; query: string; label: string }[] = [
   { names: ["north halls"], query: "North Halls, University Park, PA", label: "North Halls" },
   { names: ["south halls"], query: "South Halls, University Park, PA", label: "South Halls" },
   { names: ["pollock halls", "pollock"], query: "Pollock Halls, University Park, PA", label: "Pollock Halls" },
+  { names: ["ist", "ist building", "westgate building"], query: "Westgate Building, University Park, PA", label: "Westgate (IST) Building" },
+  { names: ["rec hall"], query: "Rec Hall, University Park, PA", label: "Rec Hall" },
+  { names: ["willard", "willard building"], query: "Willard Building, University Park, PA", label: "Willard Building" },
+  { names: ["kern", "kern building"], query: "Kern Graduate Building, University Park, PA", label: "Kern Building" },
+  { names: ["walmart"], query: "Walmart Supercenter, State College, PA", label: "Walmart (State College)" },
+  { names: ["wegmans"], query: "Wegmans, State College, PA", label: "Wegmans" },
+  { names: ["target"], query: "Target, State College, PA", label: "Target (State College)" },
+  { names: ["airport", "university park airport"], query: "University Park Airport, State College, PA", label: "University Park Airport" },
 ];
 
 export const QUICK_PICKS = ["hub", "downtown", "bjc", "beaver stadium", "nittany mall", "mount nittany", "toftrees"];
@@ -82,12 +90,56 @@ export function matchNicknames(input: string) {
   return NICKNAMES.filter((n) => n.names.some((name) => name.startsWith(q)) || n.label.toLowerCase().includes(q)).slice(0, 3);
 }
 
+export type LatLngLite = { lat: number; lng: number };
+
+/**
+ * Deep links that open the Uber / Lyft app (or website) with pickup and drop-off filled in.
+ * No prices: Uber and Lyft only give fare-estimate APIs to approved partners.
+ */
+export function rideshareLinks(input: {
+  pickup?: LatLngLite | undefined;
+  dropoff?: LatLngLite | undefined;
+  pickupLabel: string;
+  dropoffLabel: string;
+  pickupIsMyLocation?: boolean;
+}) {
+  const { pickup, dropoff } = input;
+  const uber = new URLSearchParams({ action: "setPickup" });
+  if (pickup && !input.pickupIsMyLocation) {
+    uber.set("pickup[latitude]", String(pickup.lat));
+    uber.set("pickup[longitude]", String(pickup.lng));
+    uber.set("pickup[nickname]", input.pickupLabel);
+  } else uber.set("pickup", "my_location");
+  if (dropoff) {
+    uber.set("dropoff[latitude]", String(dropoff.lat));
+    uber.set("dropoff[longitude]", String(dropoff.lng));
+  }
+  uber.set("dropoff[nickname]", input.dropoffLabel);
+  const lyft = new URLSearchParams({ id: "lyft" });
+  if (pickup && !input.pickupIsMyLocation) {
+    lyft.set("pickup[latitude]", String(pickup.lat));
+    lyft.set("pickup[longitude]", String(pickup.lng));
+  }
+  if (dropoff) {
+    lyft.set("destination[latitude]", String(dropoff.lat));
+    lyft.set("destination[longitude]", String(dropoff.lng));
+  }
+  return {
+    uber: `https://m.uber.com/ul/?${uber.toString()}`,
+    lyft: `https://lyft.com/ride?${lyft.toString()}`,
+  };
+}
+
+/** Arrive-by searches aim this many minutes before the real deadline (class, exam, pickup). */
+export const ARRIVE_BUFFER_MINUTES = 10;
+
 export type Tip = { id: string; tone: "info" | "warn" | "walk"; title: string; body: string; href?: string | undefined };
 
 export const LINKS = {
   alerts: "https://catabus.com/rider-tools/riders/rider-alerts/",
   home: "https://catabus.com/",
-  gameDay: "https://catabus.com/",
+  gameDay: "https://catabus.com/services-schedules/catabus/game-day-shuttle/",
+  catago: "https://catabus.com/services-schedules/catago/",
   tokenTransit: "https://tokentransit.com/",
 };
 
@@ -111,7 +163,7 @@ export function tripTips(input: {
       id: "out-of-scope",
       tone: "warn",
       title: "This is outside CATA's service",
-      body: "CATA doesn't cover the airport or intercity trips. Fullington Trailways serves State College, or use rideshare. The bus trip below can still get you to a pickup spot.",
+      body: "CATA doesn't cover the airport or intercity trips. Fullington Trailways serves State College for intercity buses, or use Uber/Lyft (buttons below). Any bus trip shown can still get you to a pickup spot.",
     });
   }
 
@@ -151,7 +203,7 @@ export function tripTips(input: {
       id: "late",
       tone: "warn",
       title: weekend && !(hour >= 22 || hour < 6) ? "Weekend schedules are lighter" : "Late night — check the last bus",
-      body: "Loop hours drop and some routes are part-time. If service has ended, Penn State's Ride Smart by Lyft credits (downtown → campus residence areas) or CATAGO! can help — check current terms.",
+      body: "Loop hours drop and some routes are part-time. If service has ended, Penn State's Ride Smart by Lyft credits (downtown → campus residence areas), CATAGO!, or Uber/Lyft can help — check current terms.",
       href: LINKS.alerts,
     });
   }

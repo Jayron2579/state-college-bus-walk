@@ -22,8 +22,15 @@ export function PlaceInput({ label, marker, value, onChange, placeholder, allowL
   const [locating, setLocating] = useState(false);
   const token = useRef<string>("");
   const reqId = useRef(0);
+  // Typing into a filled field clears the selected place; don't let that wipe what was just typed.
+  const typing = useRef(false);
 
   useEffect(() => {
+    if (typing.current && !value) {
+      typing.current = false;
+      return;
+    }
+    typing.current = false;
     setText(value?.label ?? "");
   }, [value?.label]);
 
@@ -92,7 +99,10 @@ export function PlaceInput({ label, marker, value, onChange, placeholder, allowL
           onChange={(e) => {
             setText(e.target.value);
             setOpen(true);
-            if (value) onChange(null);
+            if (value) {
+              typing.current = true;
+              onChange(null);
+            }
           }}
           onFocus={() => setOpen(true)}
           onBlur={() => setTimeout(() => { commitTyped(); setOpen(false); }, 150)}

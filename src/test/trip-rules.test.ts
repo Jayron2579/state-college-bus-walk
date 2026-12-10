@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { rankTrips, tripFare, walkingIsFaster, normalizeRoute, isFreeLine, anchorTrip, compareOptions, markServiceArea, outsideCentreCounty, emptyTripReason, type Trip } from "@/lib/trips";
-import { tripTips, availableCataTrip, serviceStatus, localAutocompleteInput } from "@/lib/cata";
+import { rankTrips, tripFare, walkingIsFaster, normalizeRoute, isFreeLine, anchorTrip, compareOptions, markServiceArea, outsideCentreCounty, emptyTripReason, sameRunEarlier, canMeetEarlier, isLastRun, serviceOverTonight, type Trip, type BusSegment } from "@/lib/trips";
+import { tripTips, availableCataTrip, serviceStatus, localAutocompleteInput, rideshareLinks } from "@/lib/cata";
 
 const base = { transfers: 0, walkSeconds: 0, busRides: 1, free: true };
 
@@ -215,5 +215,53 @@ describe("departure timing", () => {
       { mode: "depart", refMs: now },
     );
     expect(ranked[0]?.id).toBe("soon");
+  });
+});
+
+describe("December additions", () => {
+  const bus = (over: Partial<BusSegment> = {}): BusSegment => ({
+    type: "bus", seconds: 600, meters: 3000, polyline: [], lineShort: "N", lineName: "Martin St/Aaron Dr",
+    color: "#000", textColor: "#fff", headsign: "Aaron Dr", fromStop: "College & Allen", toStop: "Aaron Dr",
+    departTime: "2026-12-10T01:20:00Z", arriveTime: "2026-12-10T01:35:00Z", stopCount: 6, ...over,
+  });
+
+  it("recognizes the same bus run boarded one stop back", () => {
+    const earlier = bus({ fromStop: "College & Atherton", departTime: "2026-12-10T01:17:00Z" });
+    expect(sameRunEarlier(bus(), earlier)).toBe(true);
+  });
+  it("rejects a different run or a different line", () => {
+    expect(sameRunEarlier(bus(), bus({ fromStop: "X", departTime: "2026-12-10T01:17:00Z", arriveTime: "2026-12-10T01:55:00Z" }))).toBe(false);
+    expect(sameRunEarlier(bus(), bus({ fromStop: "X", lineShort: "V", departTime: "2026-12-10T01:17:00Z" }))).toBe(false);
+  });
+  it("only suggests walking back with 3 minutes to spare", () => {
+    const busMs = Date.parse("2026-12-10T01:17:00Z");
+    expect(canMeetEarlier(busMs - 10 * 60000, 6 * 60, busMs)).toBe(true);
+    expect(canMeetEarlier(busMs - 8 * 60000, 6 * 60, busMs)).toBe(false);
+  });
+  it("flags the last run of the night", () => {
+    const dep = Date.parse("2026-12-10T04:00:00Z");
+    expect(isLastRun(dep, undefined)).toBe(true);
+    expect(isLastRun(dep, dep + 9 * 3600000)).toBe(true);
+    expect(isLastRun(dep, dep + 20 * 60000)).toBe(false);
+  });
+  it("says service is over late at night when the next bus is hours away", () => {
+    const late = Date.parse("2026-12-10T06:30:00Z"); // 1:30 AM Eastern
+    expect(serviceOverTonight(late, late + 5 * 3600000)).toBe(true);
+    expect(serviceOverTonight(late, late + 15 * 60000)).toBe(false);
+    const afternoon = Date.parse("2026-12-09T19:00:00Z");
+    expect(serviceOverTonight(afternoon, undefined)).toBe(false);
+  });
+  it("only labels Fewest transfers when bus options differ", () => {
+    const ref = { mode: "depart" as const, refMs: Date.parse("2026-12-09T15:00:00Z") };
+    const t = (id: string, transfers: number): Trip => ({ id, totalSeconds: 900, meters: 1, walkSeconds: 60, walkMeters: 50,
+      busSeconds: 800, waitSeconds: 0, busRides: transfers + 1, transfers, free: true, fareText: "Free", laterDepartures: [], segments: [] });
+    expect(compareOptions([t("a", 0), t("b", 0)], null, ref).some((x) => x.labels?.includes("Fewest transfers"))).toBe(false);
+    expect(compareOptions([t("a", 0), t("b", 1)], null, ref).find((x) => x.id === "a")?.labels).toContain("Fewest transfers");
+  });
+  it("builds Uber and Lyft links with pickup and drop-off", () => {
+    const l = rideshareLinks({ pickup: { lat: 40.79, lng: -77.86 }, dropoff: { lat: 40.85, lng: -77.84 }, pickupLabel: "HUB", dropoffLabel: "Walmart" });
+    expect(l.uber).toContain("dropoff%5Blatitude%5D=40.85");
+    expect(l.lyft).toContain("destination%5Blatitude%5D=40.85");
+    expect(rideshareLinks({ pickupLabel: "My location", dropoffLabel: "X", pickupIsMyLocation: true }).uber).toContain("pickup=my_location");
   });
 });

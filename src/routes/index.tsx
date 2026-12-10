@@ -5,6 +5,9 @@ import { useServerFn } from "@tanstack/react-start";
 import {
   ArrowDownUp,
   Bus,
+  Car,
+  Moon,
+  Undo2,
   Footprints,
   Info,
   Loader2,
@@ -19,7 +22,8 @@ import { Button } from "@/components/ui/button";
 import { PlaceInput } from "@/components/PlaceInput";
 import { TripCard } from "@/components/TripCard";
 import { planTrip, type PlaceRef, type PlanResult } from "@/lib/transit.functions";
-import { NICKNAMES, QUICK_PICKS, LINKS, tripTips, REDUCED_SERVICE_NOTICE } from "@/lib/cata";
+import { NICKNAMES, QUICK_PICKS, LINKS, tripTips, REDUCED_SERVICE_NOTICE, rideshareLinks, ARRIVE_BUFFER_MINUTES } from "@/lib/cata";
+import { formatMinutes } from "@/lib/trips";
 import { cn } from "@/lib/utils";
 
 const TripMap = lazy(() => import("@/components/TripMap"));
@@ -139,8 +143,9 @@ function Planner() {
   const [destination, setDestination] = useState<PlaceRef | null>(null);
   const [timing, setTiming] = useState<Timing>("now");
   const [timeValue, setTimeValue] = useState("");
+  const [buffer, setBuffer] = useState(true);
   const [result, setResult] = useState<PlanResult | null>(null);
-  const [searchedFor, setSearchedFor] = useState<{ o: string; d: string; when: Date } | null>(null);
+  const [searchedFor, setSearchedFor] = useState<{ o: string; d: string; when: Date; deadline: Date | null } | null>(null);
   const [selected, setSelected] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -152,7 +157,9 @@ function Planner() {
     }
     setBusy(true);
     setError(null);
-    const when = timing === "now" || !timeValue ? new Date() : new Date(timeValue);
+    const chosen = timing === "now" || !timeValue ? new Date() : new Date(timeValue);
+    // Arrive-by: aim 10 minutes early so a class, exam or pickup isn't cut close.
+    const when = timing === "arrive" && buffer ? new Date(chosen.getTime() - ARRIVE_BUFFER_MINUTES * 60000) : chosen;
     try {
       const r = await plan({
         data: {
@@ -163,7 +170,7 @@ function Planner() {
         },
       });
       setResult(r);
-      setSearchedFor({ o: origin.label, d: destination.label, when });
+      setSearchedFor({ o: origin.label, d: destination.label, when, deadline: timing === "arrive" && buffer ? chosen : null });
       setSelected(0);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong finding trips.");
@@ -173,6 +180,27 @@ function Planner() {
   };
 
   const selectedTrip = result?.trips[selected];
+
+  const planReturn = () => {
+    if (!origin || !destination) return;
+    setOrigin(destination);
+    setDestination(origin);
+    setTiming("depart");
+    const back = (selectedTrip?.endMs ?? Date.now()) + 2 * 60 * 60000;
+    setTimeValue(toLocalInput(new Date(back)));
+    setResult(null);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const rides = result && searchedFor
+    ? rideshareLinks({
+        pickup: result.rideshare.pickup,
+        dropoff: result.rideshare.dropoff,
+        pickupLabel: searchedFor.o,
+        dropoffLabel: searchedFor.d,
+        pickupIsMyLocation: searchedFor.o === "My location",
+      })
+    : null;
   const showWalk = selectedTrip?.busRides === 0;
 
   const tips = useMemo(
@@ -236,6 +264,12 @@ function Planner() {
               </button>
             ))}
           </div>
+          {timing === "arrive" && (
+            <label className="mt-2 flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={buffer} onChange={(e) => setBuffer(e.target.checked)} className="size-4 accent-primary" />
+              Get me there {ARRIVE_BUFFER_MINUTES} min early (class, exam, pickup)
+            </label>
+          )}
           {timing !== "now" && (
             <input
               type="datetime-local"
@@ -256,7 +290,26 @@ function Planner() {
           <section className="space-y-3" aria-live="polite">
             {result.holiday && <div className="border-l-4 border-accent bg-accent/15 p-3 text-sm font-bold">No CATA bus service on {result.holiday}</div>}
             {result.reducedService && <p className="border-l-4 border-accent bg-accent/15 p-3 text-sm">{REDUCED_SERVICE_NOTICE}</p>}
-            {result.outsideCata && <p className="border-l-4 border-accent bg-accent/15 p-3 text-sm"><strong>Outside CATA service</strong> · CATA fares do not apply to other carriers or destinations outside Centre County.</p>}
+            {searchedFor?.deadline && (
+              <p className="border-l-4 border-primary bg-card p-3 text-sm">
+                Aiming to arrive by <strong>{searchedFor.when.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}</strong>, {ARRIVE_BUFFER_MINUTES} min before your {searchedFor.deadline.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })} deadline.
+              </p>
+            )}
+            {result.serviceOver && (
+              <div className="flex gap-3 rounded-2xl border border-accent bg-accent/15 p-4 text-sm">
+                <Moon className="mt-0.5 size-5 shrink-0" />
+                <div>
+                  <p className="font-bold">Buses are done for tonight.</p>
+                  <p className="mt-1">
+                    {result.serviceOver.nextBusMs
+                      ? <>The next bus for this trip isn't until <strong>{new Date(result.serviceOver.nextBusMs).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" })}</strong>. </>
+                      : null}
+                    Penn State's Ride Smart by Lyft credits (downtown → campus residence areas), <a className="underline" href={LINKS.catago} target="_blank" rel="noreferrer">CATAGO!</a>, or the Uber/Lyft buttons below can get you there now.
+                  </p>
+                </div>
+              </div>
+            )}
+            {result.outsideCata && <p className="border-l-4 border-accent bg-accent/15 p-3 text-sm"><strong>Outside CATA service</strong> · CATA fares do not apply to other carriers or destinations outside Centre County. For intercity trips, Fullington Trailways serves State College, or use Uber/Lyft below.</p>}
             {result.emptyReason === "short-walk" && <p className="border-l-4 border-walk bg-walk-soft p-3 text-sm font-bold">Walking is the best way for this trip.</p>}
             {result.emptyReason === "no-service" && (
               <div className="rounded-2xl border bg-card p-5 text-sm">
@@ -267,6 +320,26 @@ function Planner() {
             {result.trips.map((t, i) => (
               <TripCard key={t.id} trip={t} rank={i} selected={selected === i} onSelect={() => setSelected(i)} />
             ))}
+
+            {rides && (
+              <div className="rounded-2xl border bg-card p-4 text-sm shadow-[var(--shadow-card)]">
+                <div className="flex items-center gap-2 font-bold">
+                  <Car className="size-4 text-primary" /> Rather take a car?
+                  {result.rideshare.driveSeconds ? (
+                    <span className="font-normal text-muted-foreground">about {formatMinutes(result.rideshare.driveSeconds)} drive</span>
+                  ) : null}
+                </div>
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  <Button asChild variant="outline"><a href={rides.uber} target="_blank" rel="noreferrer">Open in Uber</a></Button>
+                  <Button asChild variant="outline"><a href={rides.lyft} target="_blank" rel="noreferrer">Open in Lyft</a></Button>
+                </div>
+                <p className="mt-2 text-xs text-muted-foreground">Opens the app with your trip filled in. Price is shown there; we can't see live fares.</p>
+              </div>
+            )}
+
+            <Button variant="outline" className="w-full" onClick={planReturn}>
+              <Undo2 /> Plan the return trip
+            </Button>
 
             {tips.length > 0 && (
               <div className="space-y-2">

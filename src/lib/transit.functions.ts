@@ -13,6 +13,17 @@ import {
   normalizeRoute,
   parseDuration,
   rankTrips,
+  sameRunEarlier,
+  canMeetEarlier,
+  isEvening,
+  isLastRun,
+  serviceOverTonight,
+  metersBetween,
+  MEET_EARLIER_MARGIN_SECONDS,
+  MEET_EARLIER_MIN_WAIT_SECONDS,
+  type BusSegment,
+  type LatLng,
+  type MeetEarlier,
   type RawRoute,
   type Trip,
   type WalkOnly,
@@ -109,6 +120,10 @@ const TRANSIT_MASK = [
 
 export type PlanResult = {
   trips: Trip[];
+  /** Coordinates + driving time for the Uber/Lyft buttons. */
+  rideshare: { pickup?: LatLng | undefined; dropoff?: LatLng | undefined; driveSeconds?: number | undefined };
+  /** Late night with no bus for hours. */
+  serviceOver: { nextBusMs?: number | undefined } | null;
   walkOnly: WalkOnly;
   searchedAt: string;
   holiday: string | null;
@@ -163,7 +178,7 @@ export const planTrip = createServerFn({ method: "POST" })
       ...(data.timing === "arrive" && data.time ? { arrivalTime: data.time } : {}),
     };
 
-    const [lessWalking, fewerTransfers, county, walk] = await Promise.all([
+    const [lessWalking, fewerTransfers, county, walk, drive] = await Promise.all([
       status.holiday ? Promise.resolve({ routes: [] }) : gatewayFetch("/routes/directions/v2:computeRoutes", {
         fieldMask: TRANSIT_MASK,
         body: { ...base, transitPreferences: { allowedTravelModes: ["BUS"], routingPreference: "LESS_WALKING" } },
@@ -176,6 +191,10 @@ export const planTrip = createServerFn({ method: "POST" })
       gatewayFetch("/routes/directions/v2:computeRoutes", {
         fieldMask: "routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline",
         body: { origin: base.origin, destination: base.destination, travelMode: "WALK" },
+      }).catch(() => ({ routes: [] })),
+      gatewayFetch("/routes/directions/v2:computeRoutes", {
+        fieldMask: "routes.duration,routes.legs.startLocation,routes.legs.endLocation",
+        body: { origin: base.origin, destination: base.destination, travelMode: "DRIVE" },
       }).catch(() => ({ routes: [] })),
     ]);
 
@@ -202,7 +221,125 @@ export const planTrip = createServerFn({ method: "POST" })
       : null;
 
     const outsideCata = outsideCentreCounty(county) || buses.some((t) => t.outsideCata);
-    const trips = compareOptions(buses, walkOnly, ref);
-    return { trips, walkOnly, searchedAt: new Date().toISOString(), holiday: status.holiday,
+    let trips = compareOptions(buses, walkOnly, ref);
+
+    const d = (drive as { routes?: DriveRoute[] }).routes?.[0];
+    const rideshare = {
+      pickup: latLng(d?.legs?.[0]?.startLocation) ?? data.origin.location,
+      dropoff: latLng(d?.legs?.[0]?.endLocation) ?? data.destination.location,
+      driveSeconds: d?.duration ? parseDuration(d.duration) : undefined,
+    };
+
+    const firstBusStart = buses.map((t) => t.startMs).filter((x): x is number => x != null).sort((a, b) => a - b)[0];
+    const serviceOver = ref.mode === "depart" && !status.holiday && serviceOverTonight(requestedMs, firstBusStart)
+      ? { nextBusMs: firstBusStart }
+      : null;
+
+    if (ref.mode === "depart" && !status.holiday && !serviceOver) {
+      trips = await addLastBusFlags(trips, base);
+      trips = await addMeetEarlier(trips, base, requestedMs);
+    }
+
+    return { trips, walkOnly, rideshare, serviceOver, searchedAt: new Date().toISOString(), holiday: status.holiday,
       reducedService: status.reduced, outsideCata, emptyReason: emptyTripReason(buses, walkOnly, status.holiday, outsideCata) };
   });
+
+type GLatLng = { latLng?: { latitude: number; longitude: number } };
+type DriveRoute = { duration?: string; legs?: { startLocation?: GLatLng; endLocation?: GLatLng }[] };
+const latLng = (l?: GLatLng): LatLng | undefined => (l?.latLng ? { lat: l.latLng.latitude, lng: l.latLng.longitude } : undefined);
+const firstBus = (t: Trip) => t.segments.find((s): s is BusSegment => s.type === "bus");
+const msOf = (iso?: string) => (iso ? Date.parse(iso) : NaN);
+
+type TransitBase = { origin: unknown; destination: unknown };
+
+async function transitRoutes(origin: unknown, destination: unknown, departIso: string): Promise<Trip[]> {
+  const json = (await gatewayFetch("/routes/directions/v2:computeRoutes", {
+    fieldMask: TRANSIT_MASK,
+    body: {
+      origin, destination, travelMode: "TRANSIT", computeAlternativeRoutes: true, departureTime: departIso,
+      transitPreferences: { allowedTravelModes: ["BUS"] },
+    },
+  })) as { routes?: RawRoute[] };
+  return (json.routes ?? []).map((r, i) => normalizeRoute(r, `x${i}`));
+}
+
+/** Evening only: is there another run of this trip's first bus within 2 hours? */
+async function addLastBusFlags(trips: Trip[], base: TransitBase): Promise<Trip[]> {
+  const targets = trips.filter((t) => t.busRides > 0).slice(0, 2);
+  const flags = await Promise.all(targets.map(async (t) => {
+    const b = firstBus(t);
+    const dep = msOf(b?.departTime);
+    if (!b || !Number.isFinite(dep) || !isEvening(dep)) return [t.id, false] as const;
+    try {
+      const later = await transitRoutes(base.origin, base.destination, new Date(dep + 60_000).toISOString());
+      const next = later
+        .map(firstBus)
+        .filter((x): x is BusSegment => !!x && x.lineShort.toUpperCase() === b.lineShort.toUpperCase())
+        .map((x) => msOf(x.departTime))
+        .filter((x) => Number.isFinite(x) && x > dep)
+        .sort((x, y) => x - y)[0];
+      return [t.id, isLastRun(dep, next)] as const;
+    } catch {
+      return [t.id, false] as const;
+    }
+  }));
+  const last = new Map(flags);
+  return trips.map((t) => (last.get(t.id) ? { ...t, lastBus: true } : t));
+}
+
+/**
+ * Instead of standing at the stop, walk back to the previous stop on the same bus run and meet it there.
+ * Google gives no stop order, so: look up nearby bus stops, ask Routes for trips from each, and keep the ones
+ * whose first bus is the same run arriving earlier. Never fails the search.
+ */
+async function addMeetEarlier(trips: Trip[], base: TransitBase, requestedMs: number): Promise<Trip[]> {
+  const idx = trips.findIndex((t) => t.busRides > 0);
+  const trip = trips[idx];
+  const b = trip ? firstBus(trip) : undefined;
+  const dep = msOf(b?.departTime);
+  if (!trip || !b?.fromLocation || !Number.isFinite(dep) || trip.startMs == null) return trips;
+  if ((trip.startMs - requestedMs) / 1000 < MEET_EARLIER_MIN_WAIT_SECONDS) return trips;
+  try {
+    const nearby = (await gatewayFetch("/places/v1/places:searchNearby", {
+      fieldMask: "places.displayName,places.location",
+      body: {
+        includedTypes: ["bus_stop"],
+        maxResultCount: 10,
+        rankPreference: "DISTANCE",
+        locationRestriction: { circle: { center: { latitude: b.fromLocation.lat, longitude: b.fromLocation.lng }, radius: 600 } },
+      },
+    })) as { places?: { displayName?: { text?: string }; location?: { latitude: number; longitude: number } }[] };
+    const candidates = (nearby.places ?? [])
+      .flatMap((p) => (p.location ? [{ name: p.displayName?.text ?? "Bus stop", location: { lat: p.location.latitude, lng: p.location.longitude } }] : []))
+      .filter((c) => metersBetween(c.location, b.fromLocation!) > 30)
+      .slice(0, 4);
+    const matches = (await Promise.all(candidates.map(async (c) => {
+      const from = { location: { latLng: { latitude: c.location.lat, longitude: c.location.lng } } };
+      const routes = await transitRoutes(from, base.destination, new Date(requestedMs).toISOString()).catch(() => []);
+      const run = routes.map(firstBus).find((x): x is BusSegment => !!x && sameRunEarlier(b, x));
+      if (!run) return null;
+      const walk = (await gatewayFetch("/routes/directions/v2:computeRoutes", {
+        fieldMask: "routes.duration,routes.distanceMeters",
+        body: { origin: base.origin, destination: from, travelMode: "WALK" },
+      }).catch(() => ({ routes: [] }))) as { routes?: { duration?: string; distanceMeters?: number }[] };
+      const w = walk.routes?.[0];
+      const walkSeconds = parseDuration(w?.duration);
+      const busMs = msOf(run.departTime);
+      if (!walkSeconds || walkSeconds > 15 * 60 || !canMeetEarlier(requestedMs, walkSeconds, busMs)) return null;
+      const leaveMs = Math.max(requestedMs, busMs - MEET_EARLIER_MARGIN_SECONDS * 1000 - walkSeconds * 1000);
+      const m: MeetEarlier = {
+        lineShort: b.lineShort, lineName: b.lineName, originalStop: b.fromStop, originalBusMs: dep,
+        stopName: run.fromStop || c.name, stopLocation: c.location,
+        leaveMs, reachStopMs: leaveMs + walkSeconds * 1000, busMs, walkSeconds, walkMeters: w?.distanceMeters ?? 0,
+      };
+      return m;
+    }))).filter((m): m is MeetEarlier => m != null);
+    // Meet the bus as early as you can (furthest back along the route).
+    const best = matches.sort((x, y) => x.busMs - y.busMs)[0];
+    if (!best) return trips;
+    return trips.map((t, i) => (i === idx ? { ...t, meetEarlier: best } : t));
+  } catch (e) {
+    console.error("meet-earlier lookup failed", e);
+    return trips;
+  }
+}
