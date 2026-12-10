@@ -188,14 +188,18 @@ export function compareOptions(buses: Trip[], walk: WalkOnly, ref: TimeRef): Tri
   const minWalk = Math.min(...options.map((t) => t.walkSeconds));
   const knownFares = options.filter((t) => !t.outsideCata);
   const hasFree = knownFares.some((t) => t.free);
+  // One card per label: the best-ranked option that earns it.
+  const fewestTransfersId = transfersDiffer ? ranked.find((t) => t.busRides > 0 && t.transfers === minTransfers)?.id : undefined;
+  const walkSecs = new Set(options.map((t) => t.walkSeconds));
+  const leastWalkingId = walkSecs.size > 1 ? ranked.find((t) => t.walkSeconds === minWalk)?.id : undefined;
   return ranked.map((t) => {
     const labels: ComparisonLabel[] = [];
     if (t.id === recommended?.id) labels.push("Recommended");
     if (t.id === fastest?.id) labels.push("Fastest overall");
     if (t.id === fastestBus?.id) labels.push("Fastest bus");
     if (!t.busRides) labels.push("Walk only");
-    if (t.busRides && transfersDiffer && t.transfers === minTransfers) labels.push("Fewest transfers");
-    if (t.walkSeconds === minWalk) labels.push("Least walking");
+    if (t.id === fewestTransfersId) labels.push("Fewest transfers");
+    if (t.id === leastWalkingId) labels.push("Least walking");
     if (!t.outsideCata && (t.free || !hasFree)) labels.push("Cheapest");
     return { ...t, labels };
   }).sort((a, b) => Number(b.id === recommended?.id) - Number(a.id === recommended?.id));
