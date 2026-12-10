@@ -154,6 +154,29 @@ export function weatherVerdict(input: { tempF: number; code: number; precipMm: n
   return { tempF: Math.round(input.tempF), summary, bad };
 }
 
+/** Hourly forecast for State College from Open-Meteo (free, no key). Never fails the search. */
+export async function weatherAt(whenMs: number): Promise<Weather | null> {
+  try {
+    const url = "https://api.open-meteo.com/v1/forecast?latitude=40.7982&longitude=-77.8599" +
+      "&hourly=temperature_2m,precipitation,weather_code&temperature_unit=fahrenheit&timezone=UTC&past_days=1&forecast_days=7";
+    const res = await fetch(url, { signal: AbortSignal.timeout(3000) });
+    if (!res.ok) return null;
+    const j = (await res.json()) as { hourly?: { time: string[]; temperature_2m: number[]; precipitation: number[]; weather_code: number[] } };
+    const h = j.hourly;
+    if (!h?.time.length) return null;
+    let best = 0;
+    let gap = Infinity;
+    h.time.forEach((t, i) => {
+      const d = Math.abs(Date.parse(`${t}:00Z`) - whenMs);
+      if (d < gap) { gap = d; best = i; }
+    });
+    if (gap > 2 * 3600_000) return null;
+    return weatherVerdict({ tempF: h.temperature_2m[best] ?? 50, code: h.weather_code[best] ?? 0, precipMm: h.precipitation[best] ?? 0 });
+  } catch {
+    return null;
+  }
+}
+
 /** Arrive-by searches aim this many minutes before the real deadline (class, exam, pickup). */
 export const ARRIVE_BUFFER_MINUTES = 10;
 

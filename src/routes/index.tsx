@@ -23,7 +23,7 @@ import { Button } from "@/components/ui/button";
 import { PlaceInput } from "@/components/PlaceInput";
 import { TripCard } from "@/components/TripCard";
 import { planTrip, type PlaceRef, type PlanResult } from "@/lib/transit.functions";
-import { NICKNAMES, QUICK_PICKS, LINKS, tripTips, REDUCED_SERVICE_NOTICE, rideshareLinks, ARRIVE_BUFFER_MINUTES } from "@/lib/cata";
+import { NICKNAMES, QUICK_PICKS, LINKS, tripTips, REDUCED_SERVICE_NOTICE, rideshareLinks, ARRIVE_BUFFER_MINUTES, weatherAt } from "@/lib/cata";
 import { formatMinutes } from "@/lib/trips";
 import { cn } from "@/lib/utils";
 
@@ -162,12 +162,14 @@ function Planner() {
     // Arrive-by: aim 10 minutes early so a class, exam or pickup isn't cut close.
     const when = timing === "arrive" && buffer ? new Date(chosen.getTime() - ARRIVE_BUFFER_MINUTES * 60000) : chosen;
     try {
+      const weather = await weatherAt(when.getTime());
       const r = await plan({
         data: {
           origin,
           destination,
           timing,
           time: when.toISOString(),
+          weather,
         },
       });
       setResult(r);

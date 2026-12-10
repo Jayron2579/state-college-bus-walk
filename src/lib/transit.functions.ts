@@ -28,7 +28,7 @@ import {
   type Trip,
   type WalkOnly,
 } from "./trips";
-import { availableCataTrip, localAutocompleteInput, serviceStatus, weatherVerdict, type Weather } from "./cata";
+import { availableCataTrip, localAutocompleteInput, serviceStatus, weatherAt, type Weather } from "./cata";
 
 const GATEWAY_URL = "https://connector-gateway.lovable.dev/google_maps";
 const CENTER = { latitude: 40.7982, longitude: -77.8599 };
@@ -165,6 +165,8 @@ export const planTrip = createServerFn({ method: "POST" })
         destination: placeSchema,
         timing: z.enum(["now", "depart", "arrive"]),
         time: z.string().datetime().optional(),
+        // Looked up in the browser (the server can't always reach the forecast service).
+        weather: z.object({ tempF: z.number(), summary: z.string().max(40), bad: z.boolean() }).nullable().optional(),
       })
       .parse(input),
   )
@@ -180,7 +182,7 @@ export const planTrip = createServerFn({ method: "POST" })
       ...(data.timing === "arrive" && data.time ? { arrivalTime: data.time } : {}),
     };
 
-    const weatherP = weatherAt(requestedMs);
+    const weatherP: Promise<Weather | null> = data.weather !== undefined ? Promise.resolve(data.weather) : weatherAt(requestedMs);
     const [lessWalking, fewerTransfers, county, walk, drive] = await Promise.all([
       status.holiday ? Promise.resolve({ routes: [] }) : gatewayFetch("/routes/directions/v2:computeRoutes", {
         fieldMask: TRANSIT_MASK,
@@ -247,29 +249,6 @@ export const planTrip = createServerFn({ method: "POST" })
     return { trips, walkOnly, rideshare, serviceOver, weather, searchedAt: new Date().toISOString(), holiday: status.holiday,
       reducedService: status.reduced, outsideCata, emptyReason: emptyTripReason(buses, walkOnly, status.holiday, outsideCata) };
   });
-
-/** Hourly forecast for State College from Open-Meteo (free, no key). Never fails the search. */
-async function weatherAt(whenMs: number): Promise<Weather | null> {
-  try {
-    const url = "https://api.open-meteo.com/v1/forecast?latitude=40.7982&longitude=-77.8599" +
-      "&hourly=temperature_2m,precipitation,weather_code&temperature_unit=fahrenheit&timezone=UTC&past_days=1&forecast_days=7";
-    const res = await fetch(url, { signal: AbortSignal.timeout(3000) });
-    if (!res.ok) return null;
-    const j = (await res.json()) as { hourly?: { time: string[]; temperature_2m: number[]; precipitation: number[]; weather_code: number[] } };
-    const h = j.hourly;
-    if (!h?.time.length) return null;
-    let best = 0;
-    let gap = Infinity;
-    h.time.forEach((t, i) => {
-      const d = Math.abs(Date.parse(`${t}:00Z`) - whenMs);
-      if (d < gap) { gap = d; best = i; }
-    });
-    if (gap > 2 * 3600_000) return null;
-    return weatherVerdict({ tempF: h.temperature_2m[best] ?? 50, code: h.weather_code[best] ?? 0, precipMm: h.precipitation[best] ?? 0 });
-  } catch {
-    return null;
-  }
-}
 
 type GLatLng = { latLng?: { latitude: number; longitude: number } };
 type DriveRoute = { duration?: string; legs?: { startLocation?: GLatLng; endLocation?: GLatLng }[] };
