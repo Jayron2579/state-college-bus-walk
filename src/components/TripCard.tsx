@@ -130,7 +130,7 @@ export function TripCard({
             <p className="mt-0.5 text-foreground">
               Leave at <strong>{time(trip.meetEarlier.leaveMs)}</strong>, walk {formatMinutes(trip.meetEarlier.walkSeconds)} ({formatMiles(trip.meetEarlier.walkMeters)}) to{" "}
               <strong>{trip.meetEarlier.stopName}</strong>, arrive {time(trip.meetEarlier.reachStopMs)}. The {trip.meetEarlier.lineShort} gets there at{" "}
-              <strong>{time(trip.meetEarlier.busMs)}</strong>, {Math.round((trip.meetEarlier.originalBusMs - trip.meetEarlier.busMs) / 60000)} min before it reaches {trip.meetEarlier.originalStop}. Same bus, same arrival.
+              <strong>{time(trip.meetEarlier.busMs)}</strong>, {Math.round((trip.meetEarlier.originalBusMs - trip.meetEarlier.busMs) / 60000)} min before it reaches {trip.meetEarlier.originalStop}. Same bus, same arrival. (Dashed gold line on the map.)
             </p>
           </div>
         )}

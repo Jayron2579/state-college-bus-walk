@@ -71,6 +71,8 @@ export type WalkOnly = { seconds: number; meters: number; polyline: string } | n
 export type ComparisonLabel = "Recommended" | "Fastest overall" | "Fastest bus" | "Walk only" | "Fewest transfers" | "Least walking" | "Cheapest";
 export const WALK_RECOMMENDATION_SECONDS = 3 * 60;
 export const MAX_WALK_SECONDS = 2 * 60 * 60;
+/** Walks longer than this can still be listed, but never get "Recommended" over a bus. */
+export const MAX_RECOMMENDED_WALK_SECONDS = 40 * 60;
 
 /** CATA lines that are fare-free for everyone (Campus Service). */
 export const FREE_LINES = ["BL", "WL", "RL"] as const;
@@ -168,7 +170,7 @@ export function anchorTrip(trip: Trip, ref: TimeRef): Trip {
   return { ...trip, totalSeconds, waitSeconds: Math.max(0, totalSeconds - trip.walkSeconds - trip.busSeconds) };
 }
 
-export function compareOptions(buses: Trip[], walk: WalkOnly, ref: TimeRef): Trip[] {
+export function compareOptions(buses: Trip[], walk: WalkOnly, ref: TimeRef, opts: { badWeather?: boolean } = {}): Trip[] {
   const options = [...buses];
   if (walk && walk.seconds <= MAX_WALK_SECONDS) {
     const startMs = ref.mode === "depart" ? ref.refMs : ref.refMs - walk.seconds * 1000;
@@ -181,7 +183,11 @@ export function compareOptions(buses: Trip[], walk: WalkOnly, ref: TimeRef): Tri
   const fastest = ranked[0];
   const fastestBus = ranked.find((t) => t.busRides > 0);
   const walking = ranked.find((t) => t.busRides === 0);
-  const recommended = walking && walkingIsFaster(fastestBus, walk) ? walking : fastest;
+  // Walking wins within 3 minutes of the bus, unless it's a long slog or the weather is bad
+  // (then it has to be strictly faster). With no bus at all, the walk is still the answer.
+  const walkEligible = !!walking && !!walk && (!fastestBus || (walk.seconds <= MAX_RECOMMENDED_WALK_SECONDS &&
+    (opts.badWeather ? walk.seconds < fastestBus.totalSeconds : walkingIsFaster(fastestBus, walk))));
+  const recommended = walkEligible ? walking : fastest?.busRides === 0 ? (fastestBus ?? fastest) : fastest;
   const minTransfers = Math.min(...buses.map((t) => t.transfers));
   // Only label "Fewest transfers" when bus options actually differ in transfers.
   const transfersDiffer = new Set(buses.map((t) => t.transfers)).size > 1;
@@ -406,6 +412,8 @@ export type MeetEarlier = {
   busMs: number;
   walkSeconds: number;
   walkMeters: number;
+  /** Encoded walking path from your start to the earlier stop (for the map). */
+  walkPolyline?: string | undefined;
 };
 
 /** Reach the earlier stop at least this long before the bus. */

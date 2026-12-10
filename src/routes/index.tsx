@@ -6,6 +6,7 @@ import {
   ArrowDownUp,
   Bus,
   Car,
+  CloudSnow,
   Moon,
   Undo2,
   Footprints,
@@ -294,6 +295,14 @@ function Planner() {
               <p className="border-l-4 border-primary bg-card p-3 text-sm">
                 Aiming to arrive by <strong>{searchedFor.when.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}</strong>, {ARRIVE_BUFFER_MINUTES} min before your {searchedFor.deadline.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })} deadline.
               </p>
+            )}
+            {result.weather?.bad && (
+              <div className="flex gap-3 rounded-xl border border-primary/30 bg-card p-3 text-sm">
+                <CloudSnow className="mt-0.5 size-4 shrink-0 text-primary" />
+                <p>
+                  <strong>{result.weather.tempF}°F, {result.weather.summary}</strong> around then. Long walks only win if they're actually faster than the bus.
+                </p>
+              </div>
             )}
             {result.serviceOver && (
               <div className="flex gap-3 rounded-2xl border border-accent bg-accent/15 p-4 text-sm">

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { rankTrips, tripFare, walkingIsFaster, normalizeRoute, isFreeLine, anchorTrip, compareOptions, markServiceArea, outsideCentreCounty, emptyTripReason, sameRunEarlier, canMeetEarlier, isLastRun, serviceOverTonight, type Trip, type BusSegment } from "@/lib/trips";
-import { tripTips, availableCataTrip, serviceStatus, localAutocompleteInput, rideshareLinks } from "@/lib/cata";
+import { tripTips, availableCataTrip, serviceStatus, localAutocompleteInput, rideshareLinks, weatherVerdict } from "@/lib/cata";
 
 const base = { transfers: 0, walkSeconds: 0, busRides: 1, free: true };
 
@@ -263,5 +263,31 @@ describe("December additions", () => {
     expect(l.uber).toContain("dropoff%5Blatitude%5D=40.85");
     expect(l.lyft).toContain("destination%5Blatitude%5D=40.85");
     expect(rideshareLinks({ pickupLabel: "My location", dropoffLabel: "X", pickupIsMyLocation: true }).uber).toContain("pickup=my_location");
+  });
+});
+
+describe("walk recommendations: length cap and weather", () => {
+  const ref = { mode: "depart" as const, refMs: Date.parse("2026-12-09T15:00:00Z") };
+  const busTrip = (secs: number): Trip => ({ id: "bus", totalSeconds: secs, meters: 1, walkSeconds: 300, walkMeters: 400,
+    busSeconds: secs - 300, waitSeconds: 0, busRides: 1, transfers: 0, free: true, fareText: "Free", laterDepartures: [], segments: [],
+    startMs: ref.refMs, endMs: ref.refMs + secs * 1000 });
+  it("a 2-hour walk is never Recommended over a bus, even if it arrives sooner", () => {
+    const out = compareOptions([busTrip(8000)], { seconds: 7000, meters: 8500, polyline: "" }, ref);
+    expect(out[0]?.id).toBe("bus");
+    expect(out[0]?.labels).toContain("Recommended");
+  });
+  it("with no bus at all, the walk is still Recommended", () => {
+    const out = compareOptions([], { seconds: 3000, meters: 4000, polyline: "" }, ref);
+    expect(out[0]?.labels).toContain("Recommended");
+  });
+  it("in bad weather, a walk 2 min slower than the bus loses", () => {
+    const walk = { seconds: 720, meters: 900, polyline: "" };
+    expect(compareOptions([busTrip(600)], walk, ref)[0]?.id).toBe("walk");
+    expect(compareOptions([busTrip(600)], walk, ref, { badWeather: true })[0]?.id).toBe("bus");
+  });
+  it("classifies weather", () => {
+    expect(weatherVerdict({ tempF: 30, code: 73, precipMm: 0.5 })).toMatchObject({ bad: true, summary: "snow" });
+    expect(weatherVerdict({ tempF: 20, code: 0, precipMm: 0 }).bad).toBe(true);
+    expect(weatherVerdict({ tempF: 45, code: 2, precipMm: 0 }).bad).toBe(false);
   });
 });

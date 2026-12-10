@@ -130,6 +130,30 @@ export function rideshareLinks(input: {
   };
 }
 
+export type Weather = { tempF: number; summary: string; bad: boolean };
+
+/** WMO weather codes (Open-Meteo) → a short description. */
+function describe(code: number): string {
+  if (code >= 95) return "thunderstorms";
+  if ([71, 73, 75, 77, 85, 86].includes(code)) return "snow";
+  if ([66, 67].includes(code)) return "freezing rain";
+  if ([56, 57].includes(code)) return "freezing drizzle";
+  if (code >= 80) return "rain showers";
+  if (code >= 61) return "rain";
+  if (code >= 51) return "drizzle";
+  if (code >= 45) return "fog";
+  if (code >= 2) return "cloudy";
+  return "clear";
+}
+
+/** Is it a bad time to walk? Rain, snow, storms, or 25°F and colder. */
+export function weatherVerdict(input: { tempF: number; code: number; precipMm: number }): Weather {
+  const summary = describe(input.code);
+  const wet = input.precipMm >= 0.2 || (input.code >= 51 && input.code !== 45 && input.code !== 48);
+  const bad = wet || input.tempF <= 25;
+  return { tempF: Math.round(input.tempF), summary, bad };
+}
+
 /** Arrive-by searches aim this many minutes before the real deadline (class, exam, pickup). */
 export const ARRIVE_BUFFER_MINUTES = 10;
 

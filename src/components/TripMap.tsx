@@ -106,6 +106,33 @@ export default function TripMap({ trip, walkOnly, showWalkOnly }: { trip?: Trip 
       }
     }
 
+    // Optional "meet the bus one stop back" walk, in the accent color.
+    const meet = !showWalkOnly ? trip?.meetEarlier : undefined;
+    if (meet?.walkPolyline) {
+      const accent = cssVar("--accent", "#f5b82e");
+      const path = decodePolyline(meet.walkPolyline);
+      path.forEach((p) => bounds.extend(p));
+      overlays.current.push(
+        new google.maps.Polyline({
+          map,
+          path,
+          strokeOpacity: 0,
+          icons: [{ icon: { path: "M 0,-1 0,1", strokeColor: accent, strokeOpacity: 1, strokeWeight: 4, scale: 3 }, offset: "0", repeat: "14px" }],
+        }),
+      );
+      if (meet.stopLocation) {
+        overlays.current.push(
+          new google.maps.Marker({
+            map,
+            position: meet.stopLocation,
+            title: `Meet the ${meet.lineShort} at ${meet.stopName}`,
+            label: { text: "1↩", color: "#1b2540", fontSize: "10px", fontWeight: "700" },
+            icon: { path: google.maps.SymbolPath.CIRCLE, scale: 12, fillColor: accent, fillOpacity: 1, strokeColor: "#ffffff", strokeWeight: 2 },
+          }),
+        );
+      }
+    }
+
     if (first) overlays.current.push(new google.maps.Marker({ map, position: first, title: "Start", label: { text: "A", color: "#ffffff", fontWeight: "700" } }));
     if (last) overlays.current.push(new google.maps.Marker({ map, position: last, title: "Destination", label: { text: "B", color: "#ffffff", fontWeight: "700" } }));
     if (!bounds.isEmpty()) map.fitBounds(bounds, 48);

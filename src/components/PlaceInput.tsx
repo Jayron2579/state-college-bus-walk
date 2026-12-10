@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { MapPin, LocateFixed, Sparkles } from "lucide-react";
+import { MapPin, LocateFixed, Sparkles, Star } from "lucide-react";
+import { useSavedPlaces } from "@/lib/saved-places";
 import { suggestPlaces, type PlaceRef, type Suggestion } from "@/lib/transit.functions";
 import { findNickname, matchNicknames } from "@/lib/cata";
 import { cn } from "@/lib/utils";
@@ -52,6 +53,11 @@ export function PlaceInput({ label, marker, value, onChange, placeholder, allowL
   }, [text, open, suggest, value?.label]);
 
   const nicknames = open ? matchNicknames(text) : [];
+  const saved = useSavedPlaces();
+  const q = text.trim().toLowerCase();
+  const savedMatches = open
+    ? saved.places.filter((p) => p.label !== value?.label && (q.length < 2 || p.label.toLowerCase().includes(q))).slice(0, 4)
+    : [];
 
   const choose = (p: PlaceRef) => {
     ++reqId.current;
@@ -83,7 +89,7 @@ export function PlaceInput({ label, marker, value, onChange, placeholder, allowL
     );
   };
 
-  const showList = open && (nicknames.length > 0 || items.length > 0);
+  const showList = open && (savedMatches.length > 0 || nicknames.length > 0 || items.length > 0);
 
   return (
     <div className="relative">
@@ -115,6 +121,17 @@ export function PlaceInput({ label, marker, value, onChange, placeholder, allowL
           aria-label={label}
           autoComplete="off"
         />
+        {value && value.label !== "My location" && (
+          <button
+            type="button"
+            onClick={() => saved.toggle(value)}
+            className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-primary"
+            aria-label={saved.isSaved(value) ? "Remove from saved places" : "Save this place"}
+            title={saved.isSaved(value) ? "Remove from saved places" : "Save this place"}
+          >
+            <Star className={cn("size-4", saved.isSaved(value) && "fill-accent text-accent-foreground")} />
+          </button>
+        )}
         {allowLocate && (
           <button
             type="button"
@@ -129,6 +146,19 @@ export function PlaceInput({ label, marker, value, onChange, placeholder, allowL
       </div>
       {showList && (
         <ul className="absolute z-20 mt-1 w-full overflow-hidden rounded-xl border bg-popover shadow-[var(--shadow-lift)]">
+          {savedMatches.map((p) => (
+            <li key={`saved-${p.label}`}>
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => choose(p)}
+                className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-muted"
+              >
+                <Star className="size-4 shrink-0 fill-accent text-accent-foreground" />
+                <span className="truncate font-medium">{p.label}</span>
+              </button>
+            </li>
+          ))}
           {nicknames.map((n) => (
             <li key={n.label}>
               <button

@@ -28,7 +28,7 @@ import {
   type Trip,
   type WalkOnly,
 } from "./trips";
-import { availableCataTrip, localAutocompleteInput, serviceStatus } from "./cata";
+import { availableCataTrip, localAutocompleteInput, serviceStatus, weatherVerdict, type Weather } from "./cata";
 
 const GATEWAY_URL = "https://connector-gateway.lovable.dev/google_maps";
 const CENTER = { latitude: 40.7982, longitude: -77.8599 };
@@ -122,6 +122,8 @@ export type PlanResult = {
   trips: Trip[];
   /** Coordinates + driving time for the Uber/Lyft buttons. */
   rideshare: { pickup?: LatLng | undefined; dropoff?: LatLng | undefined; driveSeconds?: number | undefined };
+  /** Weather at trip time in State College (null if the forecast is unavailable). */
+  weather: Weather | null;
   /** Late night with no bus for hours. */
   serviceOver: { nextBusMs?: number | undefined } | null;
   walkOnly: WalkOnly;
@@ -178,6 +180,7 @@ export const planTrip = createServerFn({ method: "POST" })
       ...(data.timing === "arrive" && data.time ? { arrivalTime: data.time } : {}),
     };
 
+    const weatherP = weatherAt(requestedMs);
     const [lessWalking, fewerTransfers, county, walk, drive] = await Promise.all([
       status.holiday ? Promise.resolve({ routes: [] }) : gatewayFetch("/routes/directions/v2:computeRoutes", {
         fieldMask: TRANSIT_MASK,
@@ -221,7 +224,8 @@ export const planTrip = createServerFn({ method: "POST" })
       : null;
 
     const outsideCata = outsideCentreCounty(county) || buses.some((t) => t.outsideCata);
-    let trips = compareOptions(buses, walkOnly, ref);
+    const weather = await weatherP;
+    let trips = compareOptions(buses, walkOnly, ref, { badWeather: weather?.bad ?? false });
 
     const d = (drive as { routes?: DriveRoute[] }).routes?.[0];
     const rideshare = {
@@ -240,9 +244,32 @@ export const planTrip = createServerFn({ method: "POST" })
       trips = await addMeetEarlier(trips, base, requestedMs);
     }
 
-    return { trips, walkOnly, rideshare, serviceOver, searchedAt: new Date().toISOString(), holiday: status.holiday,
+    return { trips, walkOnly, rideshare, serviceOver, weather, searchedAt: new Date().toISOString(), holiday: status.holiday,
       reducedService: status.reduced, outsideCata, emptyReason: emptyTripReason(buses, walkOnly, status.holiday, outsideCata) };
   });
+
+/** Hourly forecast for State College from Open-Meteo (free, no key). Never fails the search. */
+async function weatherAt(whenMs: number): Promise<Weather | null> {
+  try {
+    const url = "https://api.open-meteo.com/v1/forecast?latitude=40.7982&longitude=-77.8599" +
+      "&hourly=temperature_2m,precipitation,weather_code&temperature_unit=fahrenheit&timezone=UTC&past_days=1&forecast_days=7";
+    const res = await fetch(url, { signal: AbortSignal.timeout(3000) });
+    if (!res.ok) return null;
+    const j = (await res.json()) as { hourly?: { time: string[]; temperature_2m: number[]; precipitation: number[]; weather_code: number[] } };
+    const h = j.hourly;
+    if (!h?.time.length) return null;
+    let best = 0;
+    let gap = Infinity;
+    h.time.forEach((t, i) => {
+      const d = Math.abs(Date.parse(`${t}:00Z`) - whenMs);
+      if (d < gap) { gap = d; best = i; }
+    });
+    if (gap > 2 * 3600_000) return null;
+    return weatherVerdict({ tempF: h.temperature_2m[best] ?? 50, code: h.weather_code[best] ?? 0, precipMm: h.precipitation[best] ?? 0 });
+  } catch {
+    return null;
+  }
+}
 
 type GLatLng = { latLng?: { latitude: number; longitude: number } };
 type DriveRoute = { duration?: string; legs?: { startLocation?: GLatLng; endLocation?: GLatLng }[] };
@@ -319,9 +346,9 @@ async function addMeetEarlier(trips: Trip[], base: TransitBase, requestedMs: num
       const run = routes.map(firstBus).find((x): x is BusSegment => !!x && sameRunEarlier(b, x));
       if (!run) return null;
       const walk = (await gatewayFetch("/routes/directions/v2:computeRoutes", {
-        fieldMask: "routes.duration,routes.distanceMeters",
+        fieldMask: "routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline",
         body: { origin: base.origin, destination: from, travelMode: "WALK" },
-      }).catch(() => ({ routes: [] }))) as { routes?: { duration?: string; distanceMeters?: number }[] };
+      }).catch(() => ({ routes: [] }))) as { routes?: { duration?: string; distanceMeters?: number; polyline?: { encodedPolyline?: string } }[] };
       const w = walk.routes?.[0];
       const walkSeconds = parseDuration(w?.duration);
       const busMs = msOf(run.departTime);
@@ -331,6 +358,7 @@ async function addMeetEarlier(trips: Trip[], base: TransitBase, requestedMs: num
         lineShort: b.lineShort, lineName: b.lineName, originalStop: b.fromStop, originalBusMs: dep,
         stopName: run.fromStop || c.name, stopLocation: c.location,
         leaveMs, reachStopMs: leaveMs + walkSeconds * 1000, busMs, walkSeconds, walkMeters: w?.distanceMeters ?? 0,
+        walkPolyline: w?.polyline?.encodedPolyline,
       };
       return m;
     }))).filter((m): m is MeetEarlier => m != null);
