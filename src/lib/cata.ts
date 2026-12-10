@@ -30,7 +30,10 @@ export const SERVICE_CALENDAR = {
     { start: "2026-12-14", end: "2026-12-20" },
     { start: "2027-05-03", end: "2027-05-09" },
   ],
-  earlyEnds: [{ date: "2026-12-24", note: "Christmas Eve: CATA service ends at 6:00 PM." }],
+  /** Service stops at `endsAt` (Eastern, 24h) on these dates. */
+  earlyEnds: [
+    { date: "2026-12-24", endsAt: "18:00", note: "Christmas Eve: CATA service ends at 6:00 PM." },
+  ],
   suspendedLines: ["WL", "RL", "HU", "NE", "RC", "VE", "WE"],
   expressLines: ["HU", "NE", "RC", "VE", "WE"],
 } as const;
@@ -67,6 +70,10 @@ export function availableCataTrip(trip: Trip, when: Date): boolean {
     if (s.type !== "bus" || !isCataBus(s)) return true;
     const rideStatus = s.departTime ? serviceStatus(new Date(s.departTime)) : status;
     if (rideStatus.holiday) return false;
+    // Early-end days (e.g. Christmas Eve): no CATA rides departing at or after the cutoff.
+    const depart = s.departTime ? new Date(s.departTime) : when;
+    const early = SERVICE_CALENDAR.earlyEnds.find((e) => e.date === serviceDate(depart));
+    if (early && easternClock(depart) >= early.endsAt) return false;
     const line = s.lineShort.toUpperCase();
     if (rideStatus.reduced) {
       return !(
@@ -86,6 +93,16 @@ export function availableCataTrip(trip: Trip, when: Date): boolean {
     }
     return true;
   });
+}
+
+/** "HH:MM" (24h) in State College. */
+export function easternClock(when: Date): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "America/New_York",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(when);
 }
 
 /** Day of week (0 = Sunday) in State College. */
@@ -347,9 +364,9 @@ export function tripTips(input: {
   const { trip, when } = input;
   const places = `${input.originLabel} ${input.destinationLabel}`.toLowerCase();
   const tips: Tip[] = [];
-  const day = when.getDay();
-  const hour = when.getHours();
-  const minute = when.getMinutes();
+  // State College time, whatever the phone's time zone is.
+  const day = easternWeekday(when);
+  const [hour, minute] = easternClock(when).split(":").map(Number) as [number, number];
   const weekend = day === 0 || day === 6;
 
   if (/airport|fullington|greyhound|megabus|pittsburgh|philadelphia|harrisburg/.test(places)) {

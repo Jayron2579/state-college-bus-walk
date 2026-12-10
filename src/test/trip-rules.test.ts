@@ -649,3 +649,56 @@ describe("finals-week Full Service Lite and holidays from the CATA calendar", ()
     expect(serviceStatus(new Date("2026-12-24T17:00:00Z")).note).toContain("6:00 PM");
   });
 });
+
+describe("Eastern-time rules", () => {
+  it("tips use State College time, not the device's", () => {
+    // 2:50 PM Eastern on a Monday = 19:50 UTC; a phone set to UTC would read 7:50 PM.
+    const tips = tripTips({
+      originLabel: "HUB",
+      destinationLabel: "Old Main",
+      when: new Date("2026-12-07T19:50:00Z"),
+    });
+    expect(tips.some((t) => t.id === "class-change")).toBe(true);
+    expect(tips.some((t) => t.id === "late")).toBe(false);
+  });
+  it("no CATA rides at or after 6 PM on Christmas Eve", () => {
+    const bus = (departTime: string): Trip => ({
+      id: "x",
+      totalSeconds: 900,
+      meters: 1,
+      walkSeconds: 60,
+      walkMeters: 50,
+      busSeconds: 800,
+      waitSeconds: 0,
+      busRides: 1,
+      transfers: 0,
+      free: true,
+      fareText: "Free",
+      laterDepartures: [],
+      segments: [
+        {
+          type: "bus",
+          seconds: 600,
+          meters: 1,
+          polyline: [],
+          lineShort: "N",
+          lineName: "N",
+          color: "#000",
+          textColor: "#fff",
+          headsign: "",
+          fromStop: "A",
+          toStop: "B",
+          stopCount: 3,
+          departTime,
+          agencies: ["CATA"],
+        },
+      ],
+    });
+    expect(availableCataTrip(bus("2026-12-24T22:30:00Z"), new Date("2026-12-24T22:30:00Z"))).toBe(
+      true,
+    ); // 5:30 PM
+    expect(availableCataTrip(bus("2026-12-24T23:05:00Z"), new Date("2026-12-24T23:05:00Z"))).toBe(
+      false,
+    ); // 6:05 PM
+  });
+});

@@ -174,39 +174,6 @@ export function TripCard({
           </p>
         )}
 
-        {trip.meetEarlier && (
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={(e) => {
-              e.stopPropagation();
-              onFocusMeet?.();
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.stopPropagation();
-                onFocusMeet?.();
-              }
-            }}
-            className="mt-2 cursor-pointer rounded-lg border border-walk/40 bg-walk-soft p-2 text-xs text-walk hover:border-walk"
-          >
-            <div className="flex items-center gap-1.5 font-bold">
-              <Undo2 className="size-3.5" /> Skip the wait: meet the bus one stop back
-            </div>
-            <p className="mt-0.5 text-foreground">
-              Leave at <strong>{time(trip.meetEarlier.leaveMs)}</strong>, walk{" "}
-              {formatMinutes(trip.meetEarlier.walkSeconds)} (
-              {formatMiles(trip.meetEarlier.walkMeters)}) to{" "}
-              <strong>{trip.meetEarlier.stopName}</strong>, arrive{" "}
-              {time(trip.meetEarlier.reachStopMs)}. The {trip.meetEarlier.lineShort} gets there at{" "}
-              <strong>{time(trip.meetEarlier.busMs)}</strong>,{" "}
-              {Math.round((trip.meetEarlier.originalBusMs - trip.meetEarlier.busMs) / 60000)} min
-              before it reaches {trip.meetEarlier.originalStop}. Same bus, same arrival.{" "}
-              <span className="font-semibold text-walk underline">Show this walk on the map</span>
-            </p>
-          </div>
-        )}
-
         {trip.laterDepartures.length > 0 && (
           <p className="mt-1 font-mono text-xs text-muted-foreground">
             Later buses: {trip.laterDepartures.join(", ")}
@@ -250,6 +217,31 @@ export function TripCard({
           </div>
         </div>
       </Button>
+
+      {trip.meetEarlier && (
+        <div className="px-4 pb-3">
+          <button
+            type="button"
+            onClick={() => onFocusMeet?.()}
+            className="w-full rounded-lg border border-walk/40 bg-walk-soft p-2 text-left text-xs text-walk hover:border-walk focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            <span className="flex items-center gap-1.5 font-bold">
+              <Undo2 className="size-3.5" /> Skip the wait: meet the bus one stop back
+            </span>
+            <span className="mt-0.5 block text-foreground">
+              Leave at <strong>{time(trip.meetEarlier.leaveMs)}</strong>, walk{" "}
+              {formatMinutes(trip.meetEarlier.walkSeconds)} (
+              {formatMiles(trip.meetEarlier.walkMeters)}) to{" "}
+              <strong>{trip.meetEarlier.stopName}</strong>, arrive{" "}
+              {time(trip.meetEarlier.reachStopMs)}. The {trip.meetEarlier.lineShort} gets there at{" "}
+              <strong>{time(trip.meetEarlier.busMs)}</strong>,{" "}
+              {Math.round((trip.meetEarlier.originalBusMs - trip.meetEarlier.busMs) / 60000)} min
+              before it reaches {trip.meetEarlier.originalStop}. Same bus, same arrival.{" "}
+              <span className="font-semibold text-walk underline">Show this walk on the map</span>
+            </span>
+          </button>
+        </div>
+      )}
 
       {onShowMap && (
         <Button
